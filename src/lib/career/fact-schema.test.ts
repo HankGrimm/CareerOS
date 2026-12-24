@@ -12,7 +12,7 @@ import {
 describe("career fact schema", () => {
   it("parses a WORK fact with empty highlights (highlights are optional in practice)", () => {
     const data = parseFactData({ kind: "WORK", company: "腾讯", role: "产品经理", start: "2024-03", end: "2024-09" });
-    expect(data.highlights).toEqual([]);
+    expect(getPointerValue(data as unknown as Record<string, unknown>, "/highlights")).toEqual([]);
     expect(factTitle(data)).toBe("腾讯 · 产品经理");
     expect(missingRequiredFields(data as unknown as Record<string, unknown>, "WORK")).toEqual([]);
   });
@@ -33,6 +33,6 @@ describe("career fact schema", () => {
     expect(getPointerValue(data as unknown as Record<string, unknown>, "/highlights/1")).toBe("接入登录");
     const changed = setPointerValue(data as unknown as Record<string, unknown>, "/highlights/1", "重构登录");
     expect(getPointerValue(changed, "/highlights/1")).toBe("重构登录");
-    expect((data.highlights)[1]).toBe("接入登录");
+    expect(getPointerValue(data as unknown as Record<string, unknown>, "/highlights/1")).toBe("接入登录");
   });
 });
