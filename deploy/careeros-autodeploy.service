@@ -1,0 +1,9 @@
+[Unit]
+Description=Deploy CareerOS from GitHub origin/main
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/hua/hgn/careeros-autodeploy
+ExecStart=/bin/bash /home/hua/hgn/careeros-autodeploy/deploy.sh

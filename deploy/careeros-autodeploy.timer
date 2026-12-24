@@ -1,0 +1,11 @@
+[Unit]
+Description=Check CareerOS GitHub origin/main every 30 seconds
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=30s
+Persistent=true
+Unit=careeros-autodeploy.service
+
+[Install]
+WantedBy=timers.target

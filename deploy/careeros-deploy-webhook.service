@@ -1,0 +1,14 @@
+[Unit]
+Description=GitHub webhook receiver for CareerOS auto-deploy
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/hua/hgn/careeros-autodeploy
+ExecStart=/usr/bin/python3 /home/hua/hgn/careeros-autodeploy/webhook.py
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target
