@@ -37,13 +37,14 @@ describe("/api/resume", () => {
   it("normalizes untrusted editor theme settings before persistence", async () => {
     update.mockImplementation(async (_versionId, content) => ({
       id: "version-1",
+      userId: null,
       resumeId: "resume-1",
       name: "主简历",
       summary: "",
       jobId: null,
       deletedAt: null,
       content,
-      resume: { id: "resume-1", name: "主简历", createdAt: new Date("2026-07-15T00:00:00.000Z"), updatedAt: new Date("2026-07-15T00:00:00.000Z") },
+      resume: { id: "resume-1", userId: null, name: "主简历", createdAt: new Date("2026-07-15T00:00:00.000Z"), updatedAt: new Date("2026-07-15T00:00:00.000Z") },
       createdAt: new Date("2026-07-15T00:00:00.000Z"),
       updatedAt: new Date("2026-07-15T00:00:00.000Z"),
     }));

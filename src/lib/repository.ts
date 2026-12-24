@@ -15,6 +15,7 @@ import { getAiSettingsMaintenancePatch } from "./ai/settings-migration";
 import { DEFAULT_AI_MODEL, DEFAULT_AI_PROVIDER_ID, LEGACY_DEFAULT_AI_MODELS, getAiProvider } from "./ai/provider-registry";
 import { normalizeApplicationInterviewRound, resolveApplicationAppliedAt } from "./application";
 import { analyzeJobInput } from "./job-analysis";
+import { requireUserId } from "./auth/current-user";
 import { database, prisma } from "./db";
 import { moveToTrash, moveManyToTrash, saveTrashSnapshot, moveWorkspaceToTrash } from "./trash";
 import { buildCareerArtifacts } from "./career-library";
@@ -46,13 +47,14 @@ import {
 import type { InterviewRound, JobAnalysis, ResumeContent, ResumeOptimizationMeta } from "./types";
 
 export async function ensureSeedData(db: Prisma.TransactionClient = prisma) {
-  const existingResume = await db.resume.findFirst();
+  const userId = await requireUserId();
+  const existingResume = await db.resume.findFirst({ where: { userId } });
   if (existingResume) {
     await ensureSettings(db);
     return;
   }
   const settings = await db.settings.findUnique({
-    where: { id: "singleton" },
+    where: { userId },
     select: { sampleDataCleared: true },
   });
   if (settings?.sampleDataCleared) {
@@ -60,17 +62,18 @@ export async function ensureSeedData(db: Prisma.TransactionClient = prisma) {
     return;
   }
 
-  await createSampleData(db);
+  await createSampleData(db, userId);
 }
 
-async function createSampleData(db: Prisma.TransactionClient, suffix = "") {
+async function createSampleData(db: Prisma.TransactionClient, userId: string, suffix = "") {
   const sampleId = (id: string) => `${id}${suffix}`;
   const sampleVersion = sampleResumeVersions[0];
-  const resume = await db.resume.create({ data: { name: sampleVersion?.name ?? "示例简历" } });
+  const resume = await db.resume.create({ data: { userId, name: sampleVersion?.name ?? "示例简历" } });
   if (sampleVersion) {
     await db.resumeVersion.create({
       data: {
         id: sampleId(sampleVersion.id),
+        userId,
         resumeId: resume.id,
         jobId: null,
         name: sampleVersion.name,
@@ -84,6 +87,7 @@ async function createSampleData(db: Prisma.TransactionClient, suffix = "") {
     await db.job.create({
       data: {
         id: sampleId(job.id),
+        userId,
         company: job.company,
         title: job.title,
         city: job.city ?? "待填写",
@@ -99,6 +103,7 @@ async function createSampleData(db: Prisma.TransactionClient, suffix = "") {
   await db.resumeVersion.create({
     data: {
       id: sampleId(sampleTailoredResumeVersion.id),
+      userId,
       resumeId: resume.id,
       jobId: sampleId(sampleTailoredResumeVersion.jobId),
       name: sampleTailoredResumeVersion.name,
@@ -111,6 +116,7 @@ async function createSampleData(db: Prisma.TransactionClient, suffix = "") {
     await db.application.create({
       data: {
         id: sampleId(application.id),
+        userId,
         jobId: sampleId(application.jobId),
         status: application.status as ApplicationStatus,
         resumeVersionId: application.resumeVersionId ? sampleId(application.resumeVersionId) : null,
@@ -126,6 +132,7 @@ async function createSampleData(db: Prisma.TransactionClient, suffix = "") {
   await db.interviewPreparation.create({
     data: {
       id: sampleId(sampleInterviewPreparation.id),
+      userId,
       jobId: sampleId(sampleInterviewPreparation.jobId),
       resumeVersionId: sampleInterviewPreparation.resumeVersionId ? sampleId(sampleInterviewPreparation.resumeVersionId) : null,
       mode: sampleInterviewPreparation.mode,
@@ -136,6 +143,7 @@ async function createSampleData(db: Prisma.TransactionClient, suffix = "") {
   await db.interviewSession.create({
     data: {
       id: sampleId(sampleInterviewSession.id),
+      userId,
       jobId: sampleId(sampleInterviewSession.jobId),
       resumeVersionId: sampleInterviewSession.resumeVersionId ? sampleId(sampleInterviewSession.resumeVersionId) : null,
       mode: sampleInterviewSession.mode,
@@ -167,10 +175,11 @@ export async function resetAppDataToSample() {
 }
 
 export async function moveWorkspaceToTrashAndRestoreSamples() {
+  const userId = await requireUserId();
   await database.$transaction(async (tx) => {
-    await moveWorkspaceToTrash(tx);
-    await createSampleData(tx, `::${randomUUID()}`);
-    await tx.settings.update({ where: { id: "singleton" }, data: { sampleDataCleared: false } });
+    await moveWorkspaceToTrash(tx, userId);
+    await createSampleData(tx, userId, `::${randomUUID()}`);
+    await tx.settings.update({ where: { userId }, data: { sampleDataCleared: false } });
   });
 }
 
@@ -179,28 +188,29 @@ function sampleIds(ids: string[]) {
 }
 
 export async function clearSampleData() {
+  const userId = await requireUserId();
   await ensureSettings();
   await database.$transaction(async (transaction) => {
     // An edited example is user data, even though its original seed ID has not changed.
     const [applications, jobs, versions, preparation, session] = await Promise.all([
       transaction.application.findMany({
-        where: { ...sampleIds(sampleApplications.map(({ id }) => id)), deletedAt: null, updatedAt: { equals: transaction.application.fields.createdAt } },
+        where: { userId, ...sampleIds(sampleApplications.map(({ id }) => id)), deletedAt: null, updatedAt: { equals: transaction.application.fields.createdAt } },
         select: { id: true },
       }),
       transaction.job.findMany({
-        where: { ...sampleIds(sampleJobs.map(({ id }) => id)), updatedAt: { equals: transaction.job.fields.createdAt } },
+        where: { userId, ...sampleIds(sampleJobs.map(({ id }) => id)), updatedAt: { equals: transaction.job.fields.createdAt } },
         select: { id: true },
       }),
       transaction.resumeVersion.findMany({
-        where: { ...sampleIds([...sampleResumeVersions.map(({ id }) => id), sampleTailoredResumeVersion.id]), deletedAt: null, updatedAt: { equals: transaction.resumeVersion.fields.createdAt } },
+        where: { userId, ...sampleIds([...sampleResumeVersions.map(({ id }) => id), sampleTailoredResumeVersion.id]), deletedAt: null, updatedAt: { equals: transaction.resumeVersion.fields.createdAt } },
         select: { id: true, resumeId: true },
       }),
       transaction.interviewPreparation.findMany({
-        where: { ...sampleIds([sampleInterviewPreparation.id]), deletedAt: null, updatedAt: { equals: transaction.interviewPreparation.fields.createdAt } },
+        where: { userId, ...sampleIds([sampleInterviewPreparation.id]), deletedAt: null, updatedAt: { equals: transaction.interviewPreparation.fields.createdAt } },
         select: { id: true },
       }),
       transaction.interviewSession.findMany({
-        where: { ...sampleIds([sampleInterviewSession.id]), deletedAt: null, updatedAt: { equals: transaction.interviewSession.fields.createdAt } },
+        where: { userId, ...sampleIds([sampleInterviewSession.id]), deletedAt: null, updatedAt: { equals: transaction.interviewSession.fields.createdAt } },
         select: { id: true },
       }),
     ]);
@@ -211,6 +221,7 @@ export async function clearSampleData() {
     const sampleSessionIds = session.map(({ id }) => id);
     const jobsWithUserData = await transaction.job.findMany({
       where: {
+        userId,
         id: { in: sampleJobIds },
         OR: [
           { applications: { some: { id: { notIn: sampleApplicationIds } } } },
@@ -223,6 +234,7 @@ export async function clearSampleData() {
     for (const job of jobsWithUserData) {
       const replacementJob = await transaction.job.create({
         data: {
+          userId,
           company: job.company,
           title: job.title,
           city: job.city,
@@ -234,34 +246,34 @@ export async function clearSampleData() {
         },
       });
       await transaction.application.updateMany({
-        where: { jobId: job.id, id: { notIn: sampleApplicationIds } },
+        where: { userId, jobId: job.id, id: { notIn: sampleApplicationIds } },
         data: { jobId: replacementJob.id },
       });
       await transaction.resumeVersion.updateMany({
-        where: { jobId: job.id, id: { notIn: resumeVersionIds } },
+        where: { userId, jobId: job.id, id: { notIn: resumeVersionIds } },
         data: { jobId: replacementJob.id },
       });
       await transaction.interviewPreparation.updateMany({
-        where: { jobId: job.id, id: { notIn: samplePreparationIds } },
+        where: { userId, jobId: job.id, id: { notIn: samplePreparationIds } },
         data: { jobId: replacementJob.id },
       });
       await transaction.interviewSession.updateMany({
-        where: { jobId: job.id, id: { notIn: sampleSessionIds } },
+        where: { userId, jobId: job.id, id: { notIn: sampleSessionIds } },
         data: { jobId: replacementJob.id },
       });
     }
-    await transaction.interviewPreparation.deleteMany({ where: { id: { in: samplePreparationIds } } });
-    await transaction.interviewSession.deleteMany({ where: { id: { in: sampleSessionIds } } });
+    await transaction.interviewPreparation.deleteMany({ where: { userId, id: { in: samplePreparationIds } } });
+    await transaction.interviewSession.deleteMany({ where: { userId, id: { in: sampleSessionIds } } });
     await transaction.application.deleteMany({
-      where: { id: { in: sampleApplicationIds } },
+      where: { userId, id: { in: sampleApplicationIds } },
     });
-    await transaction.resumeVersion.deleteMany({ where: { id: { in: resumeVersionIds } } });
-    await transaction.job.deleteMany({ where: { id: { in: sampleJobIds } } });
+    await transaction.resumeVersion.deleteMany({ where: { userId, id: { in: resumeVersionIds } } });
+    await transaction.job.deleteMany({ where: { userId, id: { in: sampleJobIds } } });
     for (const { resumeId } of versions) {
-      await transaction.resume.deleteMany({ where: { id: resumeId, versions: { none: {} } } });
+      await transaction.resume.deleteMany({ where: { userId, id: resumeId, versions: { none: {} } } });
     }
     await transaction.settings.update({
-      where: { id: "singleton" },
+      where: { userId },
       data: { sampleDataCleared: true },
     });
   });
@@ -270,26 +282,29 @@ export async function clearSampleData() {
 }
 
 async function ensureSettings(db: Prisma.TransactionClient = prisma) {
-  const legacyDefaultModels = new Set<string>(LEGACY_DEFAULT_AI_MODELS);
-  const defaultModel = process.env.OPENAI_MODEL && !legacyDefaultModels.has(process.env.OPENAI_MODEL)
-    ? process.env.OPENAI_MODEL
-    : DEFAULT_AI_MODEL;
-  const defaultProvider = getAiProvider(DEFAULT_AI_PROVIDER_ID);
-  const defaultBaseUrl = defaultProvider.baseUrl;
-  const settings = await db.settings.upsert({
-    where: { id: "singleton" },
-    create: {
-      id: "singleton",
-      aiProvider: defaultProvider.id,
-      aiModel: defaultModel,
-      aiBaseUrl: defaultBaseUrl,
-      aiApiKey: "",
-      aiEnabled: true,
-      aiTemperature: 0.3,
-      aiLastTestStatus: "untested",
-    },
-    update: {},
-  });
+  const userId = await requireUserId();
+  let settings = await db.settings.findUnique({ where: { userId } });
+  if (!settings) {
+    const legacyDefaultModels = new Set<string>(LEGACY_DEFAULT_AI_MODELS);
+    const defaultModel = process.env.OPENAI_MODEL && !legacyDefaultModels.has(process.env.OPENAI_MODEL)
+      ? process.env.OPENAI_MODEL
+      : DEFAULT_AI_MODEL;
+    const defaultProvider = getAiProvider(DEFAULT_AI_PROVIDER_ID);
+    const defaultBaseUrl = defaultProvider.baseUrl;
+    settings = await db.settings.create({
+      data: {
+        userId,
+        aiProvider: defaultProvider.id,
+        aiModel: defaultModel,
+        aiBaseUrl: defaultBaseUrl,
+        aiApiKey: "",
+        aiEnabled: true,
+        aiTemperature: 0.3,
+        aiLastTestStatus: "untested",
+        sampleDataCleared: true,
+      },
+    });
+  }
 
   const maintenancePatch = getAiSettingsMaintenancePatch({
     aiProvider: settings.aiProvider,
@@ -301,13 +316,14 @@ async function ensureSettings(db: Prisma.TransactionClient = prisma) {
 
   if (maintenancePatch) {
     await db.settings.update({
-      where: { id: "singleton" },
+      where: { userId },
       data: maintenancePatch,
     });
   }
 }
 
 export async function getAppData(transaction?: Prisma.TransactionClient) {
+  const userId = await requireUserId();
   if (!transaction) await ensureSeedData();
   const db = transaction ?? prisma;
 
@@ -324,7 +340,7 @@ export async function getAppData(transaction?: Prisma.TransactionClient) {
         orderBy: { createdAt: "desc" },
         include: { job: true, resumeVersion: true },
       }),
-      db.settings.findUnique({ where: { id: "singleton" } }),
+      db.settings.findUnique({ where: { userId } }),
     ]);
   return {
     versions: versions.map((version) => ({
@@ -384,8 +400,9 @@ export async function getAppData(transaction?: Prisma.TransactionClient) {
 }
 
 export async function getAiSettingsPayload() {
+  const userId = await requireUserId();
   await ensureSeedData();
-  const settings = await prisma.settings.findUnique({ where: { id: "singleton" } });
+  const settings = await prisma.settings.findUnique({ where: { userId } });
   if (!settings) throw new Error("Settings seed failed.");
 
   return {
@@ -395,8 +412,9 @@ export async function getAiSettingsPayload() {
 }
 
 export async function updateAiSettings(input: AiSettingsInput) {
+  const userId = await requireUserId();
   await ensureSeedData();
-  const existing = await prisma.settings.findUnique({ where: { id: "singleton" } });
+  const existing = await prisma.settings.findUnique({ where: { userId } });
   const patch = buildAiSettingsPatch(input, { encryptedApiKey: existing?.aiApiKey });
   const keepTestStatus = Boolean(
     existing &&
@@ -408,18 +426,16 @@ export async function updateAiSettings(input: AiSettingsInput) {
       existing.aiTemperature === patch.aiTemperature,
   );
 
-  const settings = await prisma.settings.upsert({
-    where: { id: "singleton" },
-    create: {
-      id: "singleton",
-      ...patch,
-    },
-    update: {
-      ...patch,
-      aiLastTestStatus: keepTestStatus && existing ? existing.aiLastTestStatus : patch.aiLastTestStatus,
-      aiLastTestedAt: keepTestStatus && existing ? existing.aiLastTestedAt : null,
-    },
-  });
+  const settings = existing
+    ? await prisma.settings.update({
+        where: { userId },
+        data: {
+          ...patch,
+          aiLastTestStatus: keepTestStatus ? existing.aiLastTestStatus : patch.aiLastTestStatus,
+          aiLastTestedAt: keepTestStatus ? existing.aiLastTestedAt : null,
+        },
+      })
+    : await prisma.settings.create({ data: { userId, ...patch } });
 
   return {
     settings: redactAiSettings(toStoredAiSettings(settings)),
@@ -428,16 +444,18 @@ export async function updateAiSettings(input: AiSettingsInput) {
 }
 
 export async function getEffectiveAiRuntimeSettings() {
+  const userId = await requireUserId();
   await ensureSeedData();
-  const settings = await prisma.settings.findUnique({ where: { id: "singleton" } });
+  const settings = await prisma.settings.findUnique({ where: { userId } });
   if (!settings) throw new Error("Settings seed failed.");
   return getEffectiveAiSettings(toStoredAiSettings(settings));
 }
 
 export async function recordAiSettingsTest(status: AiTestStatus) {
+  const userId = await requireUserId();
   await ensureSeedData();
   const settings = await prisma.settings.update({
-    where: { id: "singleton" },
+    where: { userId },
     data: {
       aiLastTestStatus: status,
       aiLastTestedAt: status === "success" ? new Date() : null,
@@ -674,8 +692,9 @@ export async function createApplication(input: {
   interviewRound?: InterviewRound;
 }) {
   await ensureSeedData();
+  const userId = await requireUserId();
   const findExisting = async () => {
-    const application = await database.application.findUnique({ where: { jobId: input.jobId } });
+    const application = await database.application.findUnique({ where: { jobId: input.jobId, userId } });
     if (application?.deletedAt) throw new ApplicationInTrashError(application.id);
     return application;
   };
@@ -831,11 +850,12 @@ export async function deleteJobWithApplications(jobId: string) {
 }
 
 export async function clearJobAnalysis(jobId: string, transaction?: Prisma.TransactionClient): Promise<Job> {
+  const userId = await requireUserId();
   if (!transaction) return prisma.$transaction((tx) => clearJobAnalysis(jobId, tx));
-  const job = await transaction.job.findUniqueOrThrow({ where: { id: jobId } });
+  const job = await transaction.job.findUniqueOrThrow({ where: { id: jobId, userId } });
   if (!job.jd && job.analysis === null) return job;
-  await saveTrashSnapshot(transaction, "job-analysis", job.id, `${job.company} · ${job.title}`, { jd: job.jd, analysis: job.analysis });
-  return transaction.job.update({ where: { id: jobId }, data: { jd: "", analysis: Prisma.DbNull } });
+  await saveTrashSnapshot(transaction, userId, "job-analysis", job.id, `${job.company} · ${job.title}`, { jd: job.jd, analysis: job.analysis });
+  return transaction.job.update({ where: { id: jobId, userId }, data: { jd: "", analysis: Prisma.DbNull } });
 }
 
 export async function updateJobDescription(jobId: string, jd: string) {
@@ -900,6 +920,7 @@ export const interviewSessionRepository: InterviewRepository = {
   },
 
   async saveProgress(id, input) {
+    const userId = await requireUserId();
     if (!input.answer && input.currentQuestionIndex === undefined) {
       const current = await findStoredInterviewSession(id);
       if (!current) throw new Error("未找到这次面试练习。");
@@ -914,21 +935,21 @@ export const interviewSessionRepository: InterviewRepository = {
             UPDATE "InterviewSession"
             SET "answers" = json_patch(COALESCE("answers", '{}'), json(${answerPatch})),
                 "updatedAt" = CURRENT_TIMESTAMP
-            WHERE "id" = ${id} AND "status" = 'IN_PROGRESS' AND "deletedAt" IS NULL
+            WHERE "id" = ${id} AND "userId" = ${userId} AND "status" = 'IN_PROGRESS' AND "deletedAt" IS NULL
           `
         : await prisma.$executeRaw`
             UPDATE "InterviewSession"
             SET "answers" = json_patch(COALESCE("answers", '{}'), json(${answerPatch})),
                 "currentQuestionIndex" = ${input.currentQuestionIndex},
                 "updatedAt" = CURRENT_TIMESTAMP
-            WHERE "id" = ${id} AND "status" = 'IN_PROGRESS' AND "deletedAt" IS NULL
+            WHERE "id" = ${id} AND "userId" = ${userId} AND "status" = 'IN_PROGRESS' AND "deletedAt" IS NULL
           `;
     } else {
       count = await prisma.$executeRaw`
         UPDATE "InterviewSession"
         SET "currentQuestionIndex" = ${input.currentQuestionIndex},
             "updatedAt" = CURRENT_TIMESTAMP
-        WHERE "id" = ${id} AND "status" = 'IN_PROGRESS' AND "deletedAt" IS NULL
+        WHERE "id" = ${id} AND "userId" = ${userId} AND "status" = 'IN_PROGRESS' AND "deletedAt" IS NULL
       `;
     }
     if (!count) throw new Error("这次面试练习不存在或已经完成。");
@@ -1038,13 +1059,14 @@ export async function deleteInterviewSessionSection(id: string, section: "questi
     return null;
   }
 
+  const userId = await requireUserId();
   const session = await prisma.$transaction(async (transaction) => {
-    const current = await transaction.interviewSession.findUniqueOrThrow({ where: { id } });
-    await saveTrashSnapshot(transaction, section, id, "模拟面试", section === "questions"
+    const current = await transaction.interviewSession.findUniqueOrThrow({ where: { id, userId } });
+    await saveTrashSnapshot(transaction, userId, section, id, "模拟面试", section === "questions"
       ? { questions: current.questions, answers: current.answers, currentQuestionIndex: current.currentQuestionIndex }
       : { feedback: current.feedback });
     return transaction.interviewSession.update({
-      where: { id },
+      where: { id, userId },
       data: section === "questions"
         ? { questions: [], answers: {}, currentQuestionIndex: 0 }
         : { feedback: {} },

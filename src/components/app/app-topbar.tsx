@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import Image from "next/image";
-import { Bell, CircleHelp, X } from "lucide-react";
+import { Bell, CircleHelp, LogOut, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { HeaderIconButton, HeaderMenuPanel, type HeaderMenuKey } from "@/components/app/header-menu";
@@ -12,6 +12,41 @@ import type { ApplicationView, JobView } from "@/components/app/types";
 import { buildDashboardSummary } from "@/lib/dashboard";
 import type { NavKey } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
+
+function AccountLogout() {
+  const [email, setEmail] = useState<string | null>(null);
+  const [desktop, setDesktop] = useState(false);
+
+  useEffect(() => {
+    if (window.__TAURI__) {
+      setDesktop(true);
+      return;
+    }
+    const controller = new AbortController();
+    void fetch("/api/auth/me", { signal: controller.signal })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((payload) => setEmail(payload?.user?.email ?? null))
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
+
+  if (desktop) return null;
+
+  return (
+    <button
+      type="button"
+      title={email ? `退出登录（${email}）` : "退出登录"}
+      aria-label="退出登录"
+      onClick={async () => {
+        await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+        window.location.href = "/login";
+      }}
+      className="grid h-8 w-8 place-items-center rounded-lg text-muted-foreground transition hover:bg-surface-low hover:text-foreground"
+    >
+      <LogOut className="h-4 w-4" />
+    </button>
+  );
+}
 
 export function AppTopbar({
   active,
@@ -113,6 +148,7 @@ export function AppTopbar({
           >
             L
           </button>
+          <AccountLogout />
           {headerMenu && (
             <HeaderMenuPanel
               menu={headerMenu}

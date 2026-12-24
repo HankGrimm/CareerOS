@@ -16,20 +16,48 @@ enum ApplicationStatus {
   ARCHIVED
 }
 
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  passwordHash String
+  name         String    @default("")
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  sessions Session[]
+
+  @@index([createdAt])
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
 model Resume {
   id        String   @id @default(cuid())
+  userId    String?
   name      String
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   versions ResumeVersion[]
 
+  @@index([userId])
   @@index([updatedAt])
 }
 
 model ResumeVersion {
   deletedAt DateTime?
   id        String   @id @default(cuid())
+  userId    String?
   name      String
   summary   String
   content   Json
@@ -45,6 +73,7 @@ model ResumeVersion {
   interviews            InterviewSession[]
   interviewPreparations InterviewPreparation[]
 
+  @@index([userId])
   @@index([resumeId])
   @@index([jobId])
   @@index([updatedAt])
@@ -52,6 +81,7 @@ model ResumeVersion {
 
 model Job {
   id        String    @id @default(cuid())
+  userId    String?
   company   String
   title     String
   city      String
@@ -68,6 +98,7 @@ model Job {
   interviews            InterviewSession[]
   interviewPreparations InterviewPreparation[]
 
+  @@index([userId])
   @@index([company])
   @@index([createdAt])
 }
@@ -75,6 +106,7 @@ model Job {
 model Application {
   deletedAt DateTime?
   id             String            @id @default(cuid())
+  userId         String?
   status         ApplicationStatus @default(APPLIED)
   /// The date the application was originally submitted.
   appliedAt      DateTime?
@@ -92,6 +124,7 @@ model Application {
   resumeVersion   ResumeVersion? @relation(fields: [resumeVersionId], references: [id], onDelete: SetNull)
 
   @@unique([jobId])
+  @@index([userId])
   @@index([resumeVersionId])
   @@index([updatedAt])
 }
@@ -99,6 +132,7 @@ model Application {
 model InterviewSession {
   deletedAt DateTime?
   id                   String    @id @default(cuid())
+  userId               String?
   mode                 String    @default("comprehensive")
   status               String    @default("IN_PROGRESS")
   context              Json?
@@ -115,6 +149,7 @@ model InterviewSession {
   resumeVersionId String?
   resumeVersion   ResumeVersion? @relation(fields: [resumeVersionId], references: [id], onDelete: SetNull)
 
+  @@index([userId])
   @@index([jobId])
   @@index([resumeVersionId])
   @@index([createdAt])
@@ -123,6 +158,7 @@ model InterviewSession {
 model InterviewPreparation {
   deletedAt DateTime?
   id        String   @id @default(cuid())
+  userId    String?
   mode      String   @default("comprehensive")
   context   Json
   content   Json
@@ -134,13 +170,15 @@ model InterviewPreparation {
   resumeVersionId String?
   resumeVersion   ResumeVersion? @relation(fields: [resumeVersionId], references: [id], onDelete: SetNull)
 
+  @@index([userId])
   @@index([jobId])
   @@index([resumeVersionId])
   @@index([createdAt])
 }
 
 model Settings {
-  id               String    @id @default("singleton")
+  id               String    @id @default(cuid())
+  userId           String?   @unique
   aiProvider       String    @default("deepseek")
   aiModel          String    @default("deepseek-v4-flash")
   aiBaseUrl        String    @default("https://api.deepseek.com/v1")
@@ -151,26 +189,32 @@ model Settings {
   aiLastTestStatus String    @default("untested")
   sampleDataCleared Boolean  @default(false)
   updatedAt        DateTime  @updatedAt
+
+  @@index([userId])
 }
 
 model AgentThread {
   deletedAt DateTime?
   id        String   @id @default(cuid())
+  userId    String?
   title     String   @default("新对话")
   messages  String   @default("[]")
   summary   String   @default("")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  @@index([userId])
   @@index([updatedAt])
 }
 
 model TrashSnapshot {
   id String @id @default(cuid())
+  userId String?
   kind String
   recordId String
   name String
   content Json
   deletedAt DateTime @default(now())
+  @@index([userId])
   @@index([deletedAt])
 }
