@@ -218,3 +218,233 @@ model TrashSnapshot {
   @@index([userId])
   @@index([deletedAt])
 }
+
+// ── 职业画像数据层（P1，全部按用户隔离）────────────────────
+
+enum CareerFactKind {
+  EDUCATION
+  WORK
+  INTERNSHIP
+  PROJECT
+  COMPETITION
+  AWARD
+  SKILL
+  COURSE
+  VOLUNTEER
+  OTHER
+}
+
+enum CareerFactStatus {
+  DRAFT
+  PENDING
+  CONFIRMED
+  DISPUTED
+  REVOKED
+}
+
+enum CareerFieldStatus {
+  AI_INFERRED
+  PENDING
+  CONFIRMED
+  USER_EDITED
+  REJECTED
+}
+
+enum CareerSourceType {
+  USER_NARRATION
+  MANUAL_ENTRY
+  RESUME_IMPORT
+  INTERVIEW_ANSWER
+  AI_INFERENCE
+  EXTERNAL_EVIDENCE
+}
+
+enum CareerEvidenceKind {
+  LINK
+  FILE
+  CERTIFICATE
+  DESCRIPTION
+  REFERENCE
+}
+
+model CareerProfile {
+  id        String   @id @default(cuid())
+  userId    String?  @unique
+  name      String   @default("")
+  headline  String   @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  facts       CareerFact[]
+  preferences CareerPreference[]
+  growth      GrowthEntry[]
+  evidences   CareerEvidence[]
+
+  @@index([userId])
+}
+
+model CareerFact {
+  id          String           @id @default(cuid())
+  userId      String?
+  profileId   String
+  profile     CareerProfile    @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  kind        CareerFactKind
+  status      CareerFactStatus @default(DRAFT)
+  title       String           @default("")
+  data        Json
+  identityKey String           @default("")
+  sortOrder   Int              @default(0)
+  startDate   String           @default("")
+  endDate     String           @default("")
+  confirmedAt DateTime?
+  confirmedBy String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  deletedAt   DateTime?
+
+  fields    CareerFactField[]
+  sources   CareerFactSource[]
+  versions  CareerFactVersion[]
+  evidences CareerFactEvidence[]
+
+  @@index([userId])
+  @@index([profileId, kind, status])
+  @@index([profileId, status, updatedAt])
+  @@index([identityKey])
+  @@index([deletedAt])
+}
+
+model CareerFactField {
+  id          String            @id @default(cuid())
+  userId      String?
+  factId      String
+  fact        CareerFact        @relation(fields: [factId], references: [id], onDelete: Cascade)
+  path        String
+  status      CareerFieldStatus @default(AI_INFERRED)
+  value       Json?
+  note        String            @default("")
+  sourceId    String?
+  source      CareerFactSource? @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+  confirmedAt DateTime?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  @@unique([factId, path])
+  @@index([userId])
+  @@index([status, updatedAt])
+}
+
+model CareerFactSource {
+  id         String           @id @default(cuid())
+  userId     String?
+  factId     String
+  fact       CareerFact       @relation(fields: [factId], references: [id], onDelete: Cascade)
+  type       CareerSourceType
+  refType    String           @default("")
+  refId      String           @default("")
+  quote      String           @default("")
+  capturedAt DateTime         @default(now())
+  note       String           @default("")
+
+  fields CareerFactField[]
+
+  @@index([userId])
+  @@index([factId])
+  @@index([type, refType, refId])
+}
+
+model CareerFactVersion {
+  id           String           @id @default(cuid())
+  userId       String?
+  factId       String
+  fact         CareerFact       @relation(fields: [factId], references: [id], onDelete: Cascade)
+  version      Int
+  data         Json
+  status       CareerFactStatus
+  changeReason String           @default("")
+  actor        String           @default("user")
+  createdAt    DateTime         @default(now())
+
+  @@unique([factId, version])
+  @@index([userId])
+  @@index([factId, createdAt])
+}
+
+model CareerEvidence {
+  id          String              @id @default(cuid())
+  userId      String?
+  profileId   String
+  profile     CareerProfile       @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  kind        CareerEvidenceKind
+  title       String              @default("")
+  url         String              @default("")
+  filePath    String              @default("")
+  description String              @default("")
+  issuedAt    String              @default("")
+  issuer      String              @default("")
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+  deletedAt   DateTime?
+
+  facts CareerFactEvidence[]
+
+  @@index([userId])
+  @@index([profileId, kind])
+  @@index([deletedAt])
+}
+
+model CareerFactEvidence {
+  id         String         @id @default(cuid())
+  userId     String?
+  factId     String
+  fact       CareerFact     @relation(fields: [factId], references: [id], onDelete: Cascade)
+  evidenceId String
+  evidence   CareerEvidence @relation(fields: [evidenceId], references: [id], onDelete: Cascade)
+  relation   String         @default("proves")
+  createdAt  DateTime       @default(now())
+
+  @@unique([factId, evidenceId])
+  @@index([userId])
+  @@index([evidenceId])
+}
+
+model CareerPreference {
+  id        String            @id @default(cuid())
+  userId    String?
+  profileId String
+  profile   CareerProfile     @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  category  String
+  value     String
+  priority  Int               @default(0)
+  status    CareerFieldStatus @default(PENDING)
+  sourceId  String?
+  note      String            @default("")
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+  deletedAt DateTime?
+
+  @@index([userId])
+  @@index([profileId, category])
+  @@index([deletedAt])
+}
+
+model GrowthEntry {
+  id            String            @id @default(cuid())
+  userId        String?
+  profileId     String
+  profile       CareerProfile     @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  occurredAt    String
+  kind          String
+  title         String
+  content       String            @default("")
+  relatedFactId String?
+  status        CareerFieldStatus @default(PENDING)
+  sourceId      String?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+  deletedAt     DateTime?
+
+  @@index([userId])
+  @@index([profileId, occurredAt])
+  @@index([deletedAt])
+}

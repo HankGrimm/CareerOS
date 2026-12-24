@@ -8,6 +8,7 @@ import {
   Settings,
   Target,
   Trash2,
+  UserRound,
   type LucideIcon,
 } from "lucide-react";
 
@@ -18,6 +19,7 @@ export type NavItem = { key: NavKey; labelKey: NavKey; icon: LucideIcon };
 export const navItems: NavItem[] = [
   { key: "dashboard", labelKey: "dashboard", icon: LayoutDashboard },
   { key: "campus", labelKey: "campus", icon: Building2 },
+  { key: "profile", labelKey: "profile", icon: UserRound },
   { key: "resume", labelKey: "resume", icon: FileText },
   { key: "match", labelKey: "match", icon: Target },
   { key: "interview", labelKey: "interview", icon: Mic },

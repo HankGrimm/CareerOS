@@ -26,7 +26,7 @@ describe("desktop HTTP boundary", () => {
     const post = (site: string) => new NextRequest(url, { method: "POST", headers: { "sec-fetch-site": site } });
     expect((await proxy(post("cross-site"))).status).toBe(403);
     expect((await proxy(post("same-origin"))).status).toBe(401);
-    expect((await proxy(request("/dashboard", { "sec-fetch-site": "cross-site" }))).headers.get("location")).toBe(origin + "/login");
+    expect((await proxy(request("/dashboard", { "sec-fetch-site": "cross-site" }))).headers.get("location")).toBe("http://localhost:43187/login");
   });
   it("requires a session even for API reads and static routes", async () => {
     vi.stubEnv("LUJIE_DESKTOP_SESSION", "test-session");

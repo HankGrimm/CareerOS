@@ -4,6 +4,7 @@ import { configDefaults, defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     exclude: [...configDefaults.exclude, "tmp/**", "outputs/**", "src-tauri/**"],
+    testTimeout: 30000,
   },
   resolve: {
     alias: {

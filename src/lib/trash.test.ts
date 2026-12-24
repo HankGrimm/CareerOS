@@ -253,7 +253,7 @@ it("requires explicit confirmation for permanent deletion via the API", async ()
 it("clears the workspace recoverably, preserving settings and earlier trash", async () => {
   const { base, optimized } = await fixture();
   await repo.deleteResumeVersion(base.id);
-  const settings = await db.settings.findUniqueOrThrow({ where: { id: "singleton" } });
+  const settings = await db.settings.findUniqueOrThrow({ where: { userId: "test-user" } });
   await trash.moveWorkspaceToTrash();
   const data = await repo.getAppData();
   expect(data.versions).toEqual([]);
@@ -261,7 +261,7 @@ it("clears the workspace recoverably, preserving settings and earlier trash", as
   expect(data.interviews).toEqual([]);
   expect(data.interviewPreparations).toEqual([]);
   expect(data.jobs.every((job) => !job.jd && !job.analysis)).toBe(true);
-  expect((await db.settings.findUniqueOrThrow({ where: { id: "singleton" } })).aiApiKey).toBe(settings.aiApiKey);
+  expect((await db.settings.findUniqueOrThrow({ where: { userId: "test-user" } })).aiApiKey).toBe(settings.aiApiKey);
   await trash.restoreTrash("resumeVersion", base.id);
   await trash.restoreTrash("resumeVersion", optimized.id);
   expect(await active.resumeVersion.count()).toBe(2);
@@ -281,7 +281,7 @@ it("rolls back partial removal if saving the recovery snapshot fails", async () 
 it("resets through the API repeatedly without overwriting earlier trash and clears fresh samples", async () => {
   const { base, optimized } = await fixture();
   const saved = await db.resumeVersion.findUniqueOrThrow({ where: { id: optimized.id } });
-  const settings = await db.settings.findUniqueOrThrow({ where: { id: "singleton" } });
+  const settings = await db.settings.findUniqueOrThrow({ where: { userId: "test-user" } });
   const { POST } = await import("@/app/api/settings/reset-data/route");
   let previousIds = [base.id, optimized.id];
   for (let round = 0; round < 2; round++) {
@@ -296,7 +296,7 @@ it("resets through the API repeatedly without overwriting earlier trash and clea
     previousIds = data.versions.map((item: { id: string }) => item.id);
   }
   expect((await db.resumeVersion.findUniqueOrThrow({ where: { id: optimized.id } })).content).toEqual(saved.content);
-  expect((await db.settings.findUniqueOrThrow({ where: { id: "singleton" } })).aiApiKey).toBe(settings.aiApiKey);
+  expect((await db.settings.findUniqueOrThrow({ where: { userId: "test-user" } })).aiApiKey).toBe(settings.aiApiKey);
   await repo.clearSampleData();
   expect((await repo.getAppData()).versions).toEqual([]);
   await trash.restoreTrash("resumeVersion", optimized.id);

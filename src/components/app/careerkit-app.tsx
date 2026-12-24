@@ -31,6 +31,7 @@ import {
 } from "@/components/resume/resume-optimization-result";
 import { DashboardWorkspace } from "@/components/dashboard/dashboard-workspace";
 import { CampusWorkspace } from "@/components/campus/campus-workspace";
+import { ProfileWorkspace } from "@/components/career/profile-workspace";
 import { InterviewWorkspace } from "@/components/interview/interview-workspace";
 import { SettingsView } from "@/components/settings/settings-view";
 import { buildDashboardSummary, getDashboardDueDate } from "@/lib/dashboard";
@@ -1038,6 +1039,7 @@ export function CareerKitApp({
           /> : null}
 
           {active === "campus" && <CampusWorkspace />}
+          {active === "profile" && <ProfileWorkspace />}
           {active === "dashboard" && (
             <DashboardWorkspace
               summary={dashboard}

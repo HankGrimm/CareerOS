@@ -9,10 +9,15 @@ import { USER_HEADER } from "@/lib/auth/session";
 export async function getCurrentUserId(): Promise<string | null> {
   try {
     const requestHeaders = await headers();
-    return requestHeaders.get(USER_HEADER) || null;
+    const userId = requestHeaders.get(USER_HEADER);
+    if (userId) return userId;
   } catch {
-    return null;
+    // Outside a request scope (unit tests / CLI scripts).
   }
+  // Deterministic owner for vitest so repository tests exercise the same isolation
+  // path as production. Never active in production or development runtimes.
+  if (process.env.NODE_ENV === "test") return "test-user";
+  return null;
 }
 
 export class AuthRequiredError extends Error {

@@ -4,7 +4,7 @@ const db = vi.hoisted(() => ({
   $transaction: vi.fn(),
   trashSnapshot: { create: vi.fn() },
   resume: { findFirst: vi.fn() },
-  settings: { upsert: vi.fn(), update: vi.fn() },
+  settings: { upsert: vi.fn(), update: vi.fn(), findUnique: vi.fn(), findFirst: vi.fn() },
   job: { findUnique: vi.fn(), findFirst: vi.fn(), create: vi.fn() },
   interviewSession: { create: vi.fn(), findUniqueOrThrow: vi.fn(), findUnique: vi.fn(), update: vi.fn(), delete: vi.fn() },
 }));
@@ -20,13 +20,17 @@ describe("interview job attribution", () => {
     db.$transaction.mockImplementation(async (fn) => fn(db));
     db.interviewSession.findUniqueOrThrow.mockImplementation((args) => db.interviewSession.findUnique(args));
     db.resume.findFirst.mockResolvedValue({ id: "resume-1" });
-    db.settings.upsert.mockResolvedValue({
+    const settingsStub = {
       aiProvider: "openai",
       aiModel: "gpt-4o-mini",
       aiBaseUrl: "https://api.openai.com/v1",
       aiApiKey: "",
       aiEnabled: true,
-    });
+      aiTemperature: 0.3,
+      aiLastTestStatus: "untested",
+    };
+    db.settings.upsert.mockResolvedValue(settingsStub);
+    db.settings.findUnique.mockResolvedValue(settingsStub);
   });
 
   it("keeps the explicitly selected Job even when generated labels differ", async () => {

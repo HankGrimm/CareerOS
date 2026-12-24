@@ -1,8 +1,9 @@
-export type NavKey = "dashboard" | "campus" | "resume" | "match" | "pipeline" | "interview" | "library" | "settings" | "trash";
+export type NavKey = "dashboard" | "campus" | "profile" | "resume" | "match" | "pipeline" | "interview" | "library" | "settings" | "trash";
 
 const NAV_PATHS: Record<NavKey, string> = {
   dashboard: "/dashboard",
   campus: "/campus",
+  profile: "/profile",
   resume: "/resume",
   match: "/match",
   pipeline: "/pipeline",
@@ -20,6 +21,7 @@ export function pathnameForNavKey(key: NavKey) {
 
 export function navKeyFromPathname(pathname: string): NavKey | null {
   const normalized = normalizePathname(pathname);
+  if (normalized.startsWith("/profile/")) return "profile";
   if (normalized.startsWith("/resume/")) return "resume";
   if (normalized.startsWith("/library/")) return "library";
   return PATH_NAV_KEYS.get(normalized) ?? null;
