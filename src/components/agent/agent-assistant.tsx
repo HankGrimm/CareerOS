@@ -685,6 +685,42 @@ function AgentConversation({
                   if (part.type === "tool-search_pipeline") {
                     return <ToolActivity key={part.toolCallId} done={part.state === "output-available"} label={t("tools.searchingPipeline")} />;
                   }
+                  if (part.type === "tool-search_career_profile") {
+                    return <ToolActivity key={part.toolCallId} done={part.state === "output-available"} label={t("tools.searchingProfile")} />;
+                  }
+                  if (part.type === "tool-get_career_fact") {
+                    return <ToolActivity key={part.toolCallId} done={part.state === "output-available"} label={t("tools.readingFact")} />;
+                  }
+                  if (part.type === "tool-propose_career_facts") {
+                    if (part.state === "input-streaming") {
+                      return <ToolActivity key={part.toolCallId} done={false} label={t("configuration.preparing")} />;
+                    }
+                    return (
+                      <CareerProposalCard
+                        key={part.toolCallId}
+                        part={part}
+                        disabled={message.id !== latestMessage?.id}
+                        onOutput={(output) => addToolOutput({
+                          tool: "propose_career_facts",
+                          toolCallId: part.toolCallId,
+                          output,
+                        })}
+                      />
+                    );
+                  }
+                  if (part.type === "tool-commit_career_facts" || part.type === "tool-revoke_career_fact") {
+                    return (
+                      <CareerWriteApproval
+                        key={part.toolCallId}
+                        part={part}
+                        onDecision={(approved) => void addToolApprovalResponse({
+                          id: part.state === "approval-requested" ? part.approval.id : "",
+                          approved,
+                          reason: approved ? undefined : t("approval.deniedReason"),
+                        })}
+                      />
+                    );
+                  }
                   if (part.type === "tool-search_campus") {
                     return <CampusToolResult key={part.toolCallId} part={part} />;
                   }
@@ -827,15 +863,23 @@ function isAgentWriteToolPart(part: CareerAgentUIMessage["parts"][number]) {
     part.type === "tool-update_resume_presentation";
 }
 
+function isCareerWriteToolPart(part: CareerAgentUIMessage["parts"][number]) {
+  return part.type === "tool-commit_career_facts" || part.type === "tool-revoke_career_fact";
+}
+
 function hasVisibleAgentMessageContent(message: CareerAgentUIMessage) {
   return message.parts.some((part) =>
     (part.type === "text" && Boolean(part.text.trim())) ||
     part.type === "tool-search_pipeline" ||
     part.type === "tool-search_campus" ||
     part.type === "tool-get_resume_context" ||
+    part.type === "tool-search_career_profile" ||
+    part.type === "tool-get_career_fact" ||
+    part.type === "tool-propose_career_facts" ||
     part.type === "tool-configure_jd_optimization" ||
     part.type === "tool-configure_interview" ||
-    isAgentWriteToolPart(part),
+    isAgentWriteToolPart(part) ||
+    isCareerWriteToolPart(part),
   );
 }
 
@@ -878,6 +922,165 @@ function ToolActivity({ label, done }: { label: string; done: boolean }) {
       {label}
     </div>
   );
+}
+
+type ProposeCareerFactsPart = Extract<CareerAgentUIMessage["parts"][number], { type: "tool-propose_career_facts" }>;
+type CareerWritePart = Extract<CareerAgentUIMessage["parts"][number], {
+  type: "tool-commit_career_facts" | "tool-revoke_career_fact";
+}>;
+
+/**
+ * The proposal card creates the draft through the independent /api/career/drafts
+ * route and returns only a receipt. It never writes facts: every field is still
+ * confirmed by the user in the review workspace before commit_career_facts runs.
+ */
+function CareerProposalCard({
+  part,
+  disabled,
+  onOutput,
+}: {
+  part: ProposeCareerFactsPart;
+  disabled: boolean;
+  onOutput: (output: { created: boolean; draftId?: string; status?: string; itemCount: number; href?: string; message: string }) => void;
+}) {
+  const t = useTranslations("agent");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  if (part.state === "output-available") {
+    const output = part.output;
+    if (!output.created) {
+      return <p className="rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive">{output.message}</p>;
+    }
+    return (
+      <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
+        <Check className="mr-1.5 inline size-3.5" />
+        {t("story.draftCreated", { count: output.itemCount })}
+        <Button
+          render={<Link href={output.href ?? "/profile"} />}
+          nativeButton={false}
+          size="sm"
+          variant="link"
+          className="ml-1 h-auto p-0 text-xs text-emerald-900"
+        >
+          {t("story.openReview")}
+        </Button>
+      </div>
+    );
+  }
+  if (part.state === "output-error") {
+    return <p className="rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive">{part.errorText}</p>;
+  }
+  if (part.state !== "input-available" || !part.input) {
+    return <ToolActivity done={false} label={t("configuration.preparing")} />;
+  }
+
+  const input = part.input;
+  async function createDraft() {
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch("/api/career/drafts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sourceText: input.sourceText,
+          sourceType: "USER_NARRATION",
+          ...(input.kindHint ? { kindHint: input.kindHint } : {}),
+        }),
+      });
+      const payload = await response.json().catch(() => ({})) as {
+        draft?: { id: string; status: string; items?: unknown[] } | null;
+        message?: string;
+        error?: string;
+      };
+      if (!response.ok || !payload.draft) {
+        onOutput({
+          created: false,
+          itemCount: 0,
+          message: payload.error || payload.message || t("story.draftFailed"),
+        });
+        return;
+      }
+      onOutput({
+        created: true,
+        draftId: payload.draft.id,
+        status: payload.draft.status,
+        itemCount: Array.isArray(payload.draft.items) ? payload.draft.items.length : 0,
+        href: "/profile",
+        message: payload.message || t("story.draftReady"),
+      });
+    } catch {
+      setError(t("story.draftFailed"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="rounded-xl border bg-[#faf9f8] p-3 text-foreground">
+      <p className="font-semibold">{t("story.proposalTitle")}</p>
+      <p className="mt-1 text-xs text-muted-foreground">{input.summary}</p>
+      <p className="mt-2 text-xs leading-5 text-muted-foreground">{input.reason}</p>
+      <p className="mt-2 rounded-lg border bg-background px-2.5 py-2 text-xs leading-5 break-words">
+        {truncateApprovalText(input.sourceText)}
+      </p>
+      <p className="mt-2 text-[11px] leading-4 text-muted-foreground">{t("story.notYetRecorded")}</p>
+      {error ? <p className="mt-2 text-xs text-destructive">{error}</p> : null}
+      {disabled ? <p className="mt-3 text-xs text-muted-foreground">{t("configuration.expired")}</p> : null}
+      <div className="mt-3 flex justify-end">
+        <Button size="sm" disabled={busy || disabled} onClick={() => void createDraft()}>
+          {busy ? <LoaderCircle className="mr-1.5 size-3.5 animate-spin" /> : null}
+          {t("story.generateDraft")}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function CareerWriteApproval({
+  part,
+  onDecision,
+}: {
+  part: CareerWritePart;
+  onDecision: (approved: boolean) => void;
+}) {
+  const t = useTranslations("agent");
+  const isCommit = part.type === "tool-commit_career_facts";
+  const key = isCommit ? "commit" : "revoke";
+
+  if (part.state === "input-streaming" || part.state === "input-available") {
+    return <ToolActivity done={false} label={t(`story.${key}Working`)} />;
+  }
+  if (part.state === "approval-requested") {
+    return (
+      <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-foreground">
+        <p className="font-semibold">{t(`story.${key}Title`)}</p>
+        <p className="mt-2 text-xs leading-5 text-muted-foreground">{t(`story.${key}Hint`)}</p>
+        <div className="mt-3 flex justify-end gap-2">
+          <Button size="sm" variant="outline" onClick={() => onDecision(false)}>{t("approval.cancel")}</Button>
+          <Button size="sm" onClick={() => onDecision(true)}>{t("approval.confirm")}</Button>
+        </div>
+      </div>
+    );
+  }
+  if (part.state === "approval-responded") {
+    return <ToolActivity done label={part.approval.approved ? t("approval.executing") : t("approval.cancelled")} />;
+  }
+  if (part.state === "output-available") {
+    return (
+      <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
+        <Check className="mr-1.5 inline size-3.5" />
+        {isCommit
+          ? t("story.commitDone", { count: part.output.factCount })
+          : t("story.revokeDone", { title: part.output.factTitle })}
+      </div>
+    );
+  }
+  if (part.state === "output-error") {
+    return <p className="rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive">{part.errorText}</p>;
+  }
+  return null;
 }
 
 type MatchPreferenceKey = "emphasizeImpact" | "quantifyResults" | "atsFriendly" | "highlightMatchedSkills";

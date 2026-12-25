@@ -1413,7 +1413,26 @@
       "tailoredResumeWorking": "正在准备 JD 定制简历",
       "interviewPreparationWorking": "正在准备面试资料",
       "mockInterviewWorking": "正在准备模拟面试",
-      "resumePresentationWorking": "正在准备简历模板调整"
+      "resumePresentationWorking": "正在准备简历模板调整",
+      "searchingProfile": "正在检索职业画像经历",
+      "readingFact": "正在读取经历事实"
+    },
+    "story": {
+      "proposalTitle": "把这段经历整理成待确认草稿",
+      "notYetRecorded": "生成后只是草稿，还不会写入职业画像；每个字段都需要你亲自确认。",
+      "generateDraft": "生成草稿",
+      "draftCreated": "草稿已生成，共 {count} 条经历待确认。",
+      "draftReady": "已生成草稿，请逐字段确认后入库。",
+      "draftFailed": "草稿生成失败，AI 服务可能不可用；没有写入任何数据。",
+      "openReview": "前往逐字段确认",
+      "commitTitle": "确认把这份草稿写入职业画像",
+      "commitHint": "只有你已逐字段确认过的草稿才能入库；重复确认不会产生重复经历。",
+      "commitWorking": "正在准备写入职业画像",
+      "commitDone": "已写入职业画像，共 {count} 条经历。",
+      "revokeTitle": "确认撤回这条经历",
+      "revokeHint": "撤回后经历会保留为已撤回版本，不会被删除。",
+      "revokeWorking": "正在准备撤回经历",
+      "revokeDone": "已撤回经历「{title}」。"
     },
     "configuration": {
       "preparing": "正在整理可选设置",

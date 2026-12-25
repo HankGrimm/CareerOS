@@ -1405,7 +1405,26 @@
       "tailoredResumeWorking": "Preparing a JD-tailored resume",
       "interviewPreparationWorking": "Preparing interview materials",
       "mockInterviewWorking": "Preparing a mock interview",
-      "resumePresentationWorking": "Preparing a resume template change"
+      "resumePresentationWorking": "Preparing a resume template change",
+      "searchingProfile": "Searching career-profile facts",
+      "readingFact": "Reading a career-profile fact"
+    },
+    "story": {
+      "proposalTitle": "Turn this experience into a draft for review",
+      "notYetRecorded": "This only creates a draft. Nothing is written to your career profile until you confirm every field yourself.",
+      "generateDraft": "Generate draft",
+      "draftCreated": "Draft created with {count} experience(s) awaiting your confirmation.",
+      "draftReady": "Draft created. Confirm each field before it is stored.",
+      "draftFailed": "The draft could not be created, likely because the AI service is unavailable. Nothing was written.",
+      "openReview": "Review field by field",
+      "commitTitle": "Confirm writing this draft to your career profile",
+      "commitHint": "Only a draft whose fields you have confirmed can be stored. Confirming twice never creates duplicates.",
+      "commitWorking": "Preparing to write to the career profile",
+      "commitDone": "Written to your career profile: {count} experience(s).",
+      "revokeTitle": "Confirm withdrawing this experience",
+      "revokeHint": "A withdrawn experience is kept as a revoked version and is never deleted.",
+      "revokeWorking": "Preparing to withdraw the experience",
+      "revokeDone": "Withdrew the experience \"{title}\"."
     },
     "configuration": {
       "preparing": "Preparing selectable settings",

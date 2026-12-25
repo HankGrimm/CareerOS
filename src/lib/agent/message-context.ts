@@ -33,6 +33,13 @@ export function mergeLatestMessage(messages: UIMessage[], incoming: UIMessage) {
         && (part.type === "tool-configure_jd_optimization" || part.type === "tool-configure_interview")) {
         return { ...part, state: next.state, output: next.output };
       }
+      // Third allowed transition: the Career Storyteller proposal card. Its output is
+      // a draft receipt only — the facts themselves are written by the independent
+      // /api/career/drafts route after the user confirms every field.
+      if (part.state === "input-available" && next.state === "output-available"
+        && part.type === "tool-propose_career_facts") {
+        return { ...part, state: next.state, output: next.output };
+      }
       return part;
     }) };
     // Accept only a decision or a configuration result, never client-rewritten calls/history.
