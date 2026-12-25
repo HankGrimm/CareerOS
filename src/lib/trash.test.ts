@@ -24,7 +24,16 @@ beforeAll(async () => {
   trash = await import("./trash");
 }, 30_000);
 beforeEach(async () => {
+  // resetAppDataToSample() is now scoped to the current user, so leftovers from an earlier
+  // test (for example a session created without an owner) must be cleared explicitly here.
   await db.trashSnapshot.deleteMany();
+  await db.agentThread.deleteMany();
+  await db.interviewPreparation.deleteMany();
+  await db.interviewSession.deleteMany();
+  await db.application.deleteMany();
+  await db.resumeVersion.deleteMany();
+  await db.job.deleteMany();
+  await db.resume.deleteMany();
   await repo.resetAppDataToSample();
 });
 afterAll(async () => {

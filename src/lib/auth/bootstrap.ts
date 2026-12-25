@@ -7,6 +7,8 @@ import { hashPassword } from "@/lib/auth/password";
 let bootstrapPromise: Promise<void> | null = null;
 
 async function claimUnownedRows(userId: string): Promise<void> {
+  // userId is given explicitly on every call, so the scoping extension leaves these
+  // queries alone and legacy rows with a null owner can still be adopted by the admin.
   const where = { userId: null };
   const data = { userId };
   await Promise.all([
@@ -19,6 +21,16 @@ async function claimUnownedRows(userId: string): Promise<void> {
     prisma.settings.updateMany({ where, data }),
     prisma.agentThread.updateMany({ where, data }),
     prisma.trashSnapshot.updateMany({ where, data }),
+    prisma.careerProfile.updateMany({ where, data }),
+    prisma.careerFact.updateMany({ where, data }),
+    prisma.careerFactField.updateMany({ where, data }),
+    prisma.careerFactSource.updateMany({ where, data }),
+    prisma.careerFactVersion.updateMany({ where, data }),
+    prisma.careerEvidence.updateMany({ where, data }),
+    prisma.careerFactEvidence.updateMany({ where, data }),
+    prisma.careerPreference.updateMany({ where, data }),
+    prisma.growthEntry.updateMany({ where, data }),
+    prisma.careerStoryDraft.updateMany({ where, data }),
   ]);
 }
 

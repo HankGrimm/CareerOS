@@ -67,7 +67,9 @@ export const prisma = database.$extends({
           data?: Record<string, unknown>;
           create?: Record<string, unknown>;
         };
-        if (whereOperations.has(operation) && payload.where && !("userId" in payload.where)) {
+        if (whereOperations.has(operation) && !("userId" in (payload.where ?? {}))) {
+          // Scoping must not depend on the caller having written a `where`: a bare
+          // findMany/count/updateMany would otherwise return or touch every user's rows.
           payload.where = { ...payload.where, userId };
         }
         if ((operation === "create" || operation === "upsert") && payload.data && !Array.isArray(payload.data) && !("userId" in payload.data)) {
