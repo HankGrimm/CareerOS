@@ -279,6 +279,7 @@ model CareerProfile {
   preferences CareerPreference[]
   growth      GrowthEntry[]
   evidences   CareerEvidence[]
+  drafts      CareerStoryDraft[]
 
   @@index([userId])
 }
@@ -447,4 +448,49 @@ model GrowthEntry {
   @@index([userId])
   @@index([profileId, occurredAt])
   @@index([deletedAt])
+}
+
+// ── Career Storyteller 草稿（P3）──────────────────────────
+
+enum CareerDraftStatus {
+  EXTRACTING
+  AWAITING_INFO
+  AWAITING_CONFIRM
+  PARTIALLY_CONFIRMED
+  COMMITTED
+  ABANDONED
+}
+
+model CareerStoryDraft {
+  id        String           @id @default(cuid())
+  userId    String?
+  profileId String
+  profile   CareerProfile    @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  status     CareerDraftStatus @default(EXTRACTING)
+  sourceText String
+  sourceType CareerSourceType
+
+  threadId           String @default("")
+  messageId          String @default("")
+  interviewSessionId String @default("")
+  questionId         String @default("")
+  resumeVersionId    String @default("")
+
+  items         Json
+  missingFields Json
+  conflicts     Json
+  questions     Json
+
+  idempotencyKey    String    @default("")
+  committedAt       DateTime?
+  committedFactIds  Json
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([profileId, status, updatedAt])
+  @@index([threadId])
+  @@index([idempotencyKey])
 }

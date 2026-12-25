@@ -237,6 +237,16 @@ export function factFieldPointers(data: Record<string, unknown>, prefix = ""): s
   return paths;
 }
 
+/**
+ * Structural pointers that are not user claims, so they are never reviewed field by field.
+ * `kind` is the discriminator of the union: it is chosen by classification, not asserted by the user.
+ */
+export const NON_REVIEWABLE_POINTERS = new Set(["/kind"]);
+
+export function reviewableFieldPointers(data: Record<string, unknown>): string[] {
+  return factFieldPointers(data).filter((path) => !NON_REVIEWABLE_POINTERS.has(path));
+}
+
 export function factTitle(data: CareerFactData): string {
   switch (data.kind) {
     case "EDUCATION": return [data.school, data.major || data.degree].filter(Boolean).join(" · ");

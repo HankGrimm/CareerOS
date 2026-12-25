@@ -17,6 +17,7 @@ import {
   type CareerFieldStatus,
 } from "@/lib/career/fact-schema";
 import { getPointerValue, REQUIRED_FIELDS_BY_KIND } from "@/lib/career/fact-schema";
+import { StoryWorkspace } from "@/components/story/story-workspace";
 
 type FactSummary = {
   id: string;
@@ -41,7 +42,7 @@ type Overview = {
   growth: Array<{ id: string; occurredAt: string; kind: string; title: string; content: string; status: string }>;
 };
 
-type Tab = "facts" | "evidences" | "preferences" | "growth";
+type Tab = "facts" | "story" | "evidences" | "preferences" | "growth";
 
 async function apiFetch<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, init);
@@ -273,6 +274,7 @@ export function ProfileWorkspace() {
       <div className="flex gap-2 border-b">
         {([
           ["facts", "经历事实"],
+          ["story", "经历采集"],
           ["evidences", "作品与证据"],
           ["preferences", "职业偏好"],
           ["growth", "成长记录"],
@@ -287,6 +289,8 @@ export function ProfileWorkspace() {
           </button>
         ))}
       </div>
+
+      {tab === "story" && <StoryWorkspace />}
 
       {tab === "facts" && (
         <div className="grid gap-4 lg:grid-cols-[1fr_1.2fr]">
