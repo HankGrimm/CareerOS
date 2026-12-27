@@ -4,6 +4,9 @@
 
 <h1 align="center">录阶 / LuJie CareerKit</h1>
 
+> **校招自动更新版**　Windows 用户可双击 `Start-CareerOS.cmd` 启动。请先阅读[本地启动和数据来源说明](CAMPUS-LIVE.md)。本版扩展了校招信息库、定时同步和页面刷新，保留原版求职工作流。下方的在线预览、旧版桌面安装包、远程镜像和原始仓库不包含本地修改。
+
+
 <p align="center">
   <strong>从简历编辑到 Offer 录用的 求职 Agent 工作台，覆盖简历编辑、JD 匹配、投递跟进、模拟面试和复盘等。</strong>
 </p>
@@ -338,7 +341,7 @@ OPENAI_MODEL="qwen3.8-flash"
 
 ### 6. 怎么使用自己的校招数据？
 
-校招信息库和应用内 Agent 共用一份 JSON 招聘清单。在线预览由维护者更新清单。
+校招信息库和应用内 Agent 共用一份 JSON 招聘清单。在线预览由维护者更新清单。使用以下手动清单时，请先将 `CAMPUS_AUTO_SYNC` 改为 `0` 并重启本地服务。自动同步版的操作见 [CAMPUS-LIVE.md](CAMPUS-LIVE.md)。
 
 #### 准备并检查文件
 

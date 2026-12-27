@@ -20,6 +20,18 @@ const campusRecordSchema = z.object({
   exams: z.array(text).max(20),
   reviewNote: text,
   sourceRows: text,
+  sourceLabel: z.string().max(100).optional(),
+});
+
+const syncSchema = z.object({
+  checkedAt: z.iso.datetime(),
+  intervalMinutes: z.number().int().positive(),
+  sources: z.array(z.object({
+    name: z.string().max(100),
+    ok: z.boolean(),
+    lastSuccessAt: z.iso.datetime().nullable(),
+    count: z.number().int().nonnegative(),
+  })).max(20),
 });
 
 export const campusDatasetSchema = z.object({
@@ -27,6 +39,7 @@ export const campusDatasetSchema = z.object({
   sourceName: text.min(1),
   sourceUrl: webUrl.optional(),
   preparedAt: z.iso.date(),
+  sync: syncSchema.optional(),
   records: z.array(campusRecordSchema).max(50000),
 }).superRefine(({ records }, ctx) => {
   const firstSeen = new Map();

@@ -56,37 +56,85 @@ function CampusRoute() {
   return <CampusCatalog key={searchParams.toString()} initialQuery={query.success ? query.data : campusQuerySchema.parse({})} />;
 }
 
+const syncClock = new Intl.DateTimeFormat("zh-CN", {
+  timeZone: "Asia/Shanghai", dateStyle: "short", timeStyle: "medium", hour12: false,
+});
+
+function SyncStatus({ data }: { data: CampusResult }) {
+  const t = useTranslations("app.campus");
+  if (!data.source) return null;
+  if (!data.sync) return <p className="text-xs text-muted-foreground">{t("snapshot", { date: data.source.preparedAt })}</p>;
+  const { sources, checkedAt, intervalMinutes } = data.sync;
+  const failed = sources.filter((s) => !s.ok).length;
+  return (
+    <details className="text-xs leading-6 text-muted-foreground">
+      <summary className="cursor-pointer hover:text-foreground">
+        {t("autoCheck", { time: syncClock.format(new Date(checkedAt)), minutes: intervalMinutes })}
+        {failed ? <span className="ml-2 text-amber-700 dark:text-amber-400">{t("syncFailed", { count: failed })}</span> : null}
+      </summary>
+      <ul className="my-1 space-y-1">
+        {sources.map((s) => <li key={s.name}>
+          <span className="font-medium text-foreground">{s.name}</span>{" · "}
+          {!s.ok ? t(s.lastSuccessAt ? "cachedFeed" : "unavailableFeed") : t("checkedFeed")}
+          {s.lastSuccessAt ? " · " + t("sourceSuccess", { time: syncClock.format(new Date(s.lastSuccessAt)), count: s.count }) : null}
+        </li>)}
+      </ul>
+      <p>{t("syncHint")}</p>
+    </details>
+  );
+}
+
 function CampusCatalog({ initialQuery }: { initialQuery: CampusQuery }) {
   const t = useTranslations("app.campus");
   const [filters, setFilters] = useState(initialQuery);
   const [response, setResponse] = useState<{ key: string; data: CampusResult } | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
-  const [selection, setSelected] = useState<CampusRecord | null>();
+  const [selectedId, setSelectedId] = useState(initialQuery.recordId ?? "");
   const queryString = new URLSearchParams(Object.entries(filters).map(([key, value]) => [key, String(value)])).toString();
   const requestKey = `${queryString}:${retry}`;
-  const failed = failure === requestKey;
+  const failed = failure === requestKey && response?.key !== requestKey;
   const loading = response?.key !== requestKey && !failed;
   const data = response?.data;
-  const selected = selection === undefined ? data?.selectedRecord ?? null : selection;
+  const selected = selectedId && (data?.selectedRecord?.id === selectedId
+    ? data.selectedRecord : data?.records.find((r) => r.id === selectedId));
+  const [checkedSelection, setCheckedSelection] = useState("");
 
   useEffect(() => {
     const controller = new AbortController();
-    const timer = window.setTimeout(async () => {
+    const params = new URLSearchParams(queryString);
+    if (selectedId) params.set("recordId", selectedId);
+    else params.delete("recordId");
+    let inFlight = false;
+    const load = async () => {
+      if (inFlight) return;
+      inFlight = true;
       try {
-        const result = await fetch(`/api/campus?${queryString}`, { signal: controller.signal, cache: "no-store" });
+        const result = await fetch(`/api/campus?${params}`, { signal: controller.signal, cache: "no-store" });
         if (!result.ok) throw new Error("Campus request failed");
         const next: CampusResult = await result.json();
         if (!controller.signal.aborted) {
           setResponse({ key: requestKey, data: next });
+          setCheckedSelection(selectedId);
           setFailure(null);
         }
       } catch {
         if (!controller.signal.aborted) setFailure(requestKey);
+      } finally {
+        inFlight = false;
       }
-    }, 250);
-    return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [queryString, requestKey]);
+    };
+    const refresh = () => { if (!document.hidden) void load(); };
+    const timer = window.setTimeout(load, 250);
+    const poll = window.setInterval(refresh, 60_000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearTimeout(timer);
+      window.clearInterval(poll);
+      document.removeEventListener("visibilitychange", refresh);
+      controller.abort();
+    };
+  }, [queryString, requestKey, selectedId]);
 
   const changeFilter = (key: FilterKey, value: string) => setFilters((current) => ({ ...current, [key]: value, page: 1 }));
   const activeFilters = (Object.keys(emptyFilters) as FilterKey[]).filter((key) => filters[key]);
@@ -104,7 +152,9 @@ function CampusCatalog({ initialQuery }: { initialQuery: CampusQuery }) {
           <h1 className="font-serif text-3xl font-semibold tracking-tight">{t("title")}</h1>
         </div>
         <p className="text-sm leading-6 text-muted-foreground">{t("subtitle")}</p>
-        {!loading && !failed && initialQuery.recordId && !data?.selectedRecord && selection === undefined ? <p role="status" className="text-sm text-muted-foreground">{t("recordNotFound")}</p> : null}
+        {data ? <SyncStatus data={data} /> : null}
+        {failure === requestKey && !failed ? <p role="status" className="text-xs text-amber-700">{t("refreshFailed")}</p> : null}
+        {!loading && !failed && selectedId && checkedSelection === selectedId && !selected ? <p role="status" className="text-sm text-muted-foreground">{t("recordNotFound")}</p> : null}
       </header>
 
       <div className="@container space-y-3">
@@ -168,24 +218,24 @@ function CampusCatalog({ initialQuery }: { initialQuery: CampusQuery }) {
               </tr></thead>
               <tbody className="divide-y divide-line">{data.records.map((record) => <tr key={record.id} className="align-top transition-colors hover:bg-surface-low/50">
                 <th scope="row" className="px-5 py-5 font-normal">
-                  <button type="button" onClick={() => setSelected(record)} className="text-left font-semibold leading-6 text-foreground outline-none hover:text-brand focus-visible:underline">{record.company}</button>
+                  <button type="button" onClick={() => setSelectedId(record.id)} className="text-left font-semibold leading-6 text-foreground outline-none hover:text-brand focus-visible:underline">{record.company}</button>
                   <p className="mt-1 text-xs leading-5 text-muted-foreground">{[record.companyType, record.industry].filter(Boolean).join(" · ") || t("notProvided")}</p>
                   <div className="mt-2 flex flex-wrap gap-1">{record.recruitmentTypes.map((type) => <span key={type} className="rounded bg-brand-muted px-1.5 py-0.5 text-[11px] text-brand">{type}</span>)}</div>
                 </th>
                 <td className="px-4 py-5"><p className="line-clamp-2 break-words leading-6">{record.positions || t("notProvided")}</p><p className="mt-2 text-xs text-muted-foreground">{record.targets.join(" / ") || t("notProvided")}</p></td>
                 <td className="px-4 py-5"><p className="line-clamp-3 break-words text-xs leading-6">{record.location || t("notProvided")}</p></td>
                 <td className="px-4 py-5"><Deadline record={record} today={data.asOf} /><p className="mt-2 text-[11px] text-muted-foreground">{t("updated", { date: record.updatedAt ?? "—" })}</p></td>
-                <td className="py-5 pr-3 text-right"><Button variant="ghost" size="sm" aria-label={t("viewCompany", { company: record.company })} onClick={() => setSelected(record)}>{t("details")}<ChevronRight aria-hidden className="size-3" /></Button></td>
+                <td className="py-5 pr-3 text-right"><Button variant="ghost" size="sm" aria-label={t("viewCompany", { company: record.company })} onClick={() => setSelectedId(record.id)}>{t("details")}<ChevronRight aria-hidden className="size-3" /></Button></td>
               </tr>)}</tbody>
             </table>
           </div>
           <div className="space-y-3 md:hidden">{data.records.map((record) => <article key={record.id} className="rounded-2xl border border-line p-4">
-            <button type="button" onClick={() => setSelected(record)} className="w-full text-left font-semibold leading-6 outline-none focus-visible:underline">{record.company}</button>
+            <button type="button" onClick={() => setSelectedId(record.id)} className="w-full text-left font-semibold leading-6 outline-none focus-visible:underline">{record.company}</button>
             <p className="mt-1 text-xs text-muted-foreground">{[record.companyType, record.industry].filter(Boolean).join(" · ")}</p>
             <div className="my-3 flex flex-wrap gap-1.5">{[...record.recruitmentTypes, ...record.targets].map((value) => <span key={value} className="rounded-md bg-surface-low px-2 py-1 text-xs">{value}</span>)}</div>
             <p className="line-clamp-2 text-sm leading-6">{record.positions || t("notProvided")}</p>
             <p className="mt-2 flex items-start gap-1.5 text-xs leading-5 text-muted-foreground"><MapPin aria-hidden className="mt-0.5 size-3.5 shrink-0" /><span className="line-clamp-2">{record.location || t("notProvided")}</span></p>
-            <div className="mt-4 flex items-end justify-between border-t border-line pt-3"><Deadline record={record} today={data.asOf} /><Button variant="outline" aria-label={t("viewCompany", { company: record.company })} onClick={() => setSelected(record)}>{t("details")}<ChevronRight aria-hidden /></Button></div>
+            <div className="mt-4 flex items-end justify-between border-t border-line pt-3"><Deadline record={record} today={data.asOf} /><Button variant="outline" aria-label={t("viewCompany", { company: record.company })} onClick={() => setSelectedId(record.id)}>{t("details")}<ChevronRight aria-hidden /></Button></div>
           </article>)}</div>
           <nav aria-label={t("pagination")} className="flex flex-wrap items-center justify-between gap-3 pt-2">
             <span className="text-xs tabular-nums text-muted-foreground">{t("page", { page: data.page, pages: data.pages })}</span>
@@ -208,7 +258,7 @@ function CampusCatalog({ initialQuery }: { initialQuery: CampusQuery }) {
         <p>{t("officialNote")}{" "}{t.rich("rightsNote", { contact: (chunks) => <a href="https://github.com/Chozzc/Lujie-Careerkit/issues" target="_blank" rel="noopener noreferrer" className="underline underline-offset-4 hover:text-foreground">{chunks}</a> })}</p>
       </footer> : null}
 
-      <Dialog modal={false} open={Boolean(selected)} onOpenChange={(open) => { if (!open) setSelected(null); }}>
+      <Dialog modal={false} open={Boolean(selected)} onOpenChange={(open) => { if (!open) setSelectedId(""); }}>
         <DialogPortal><DialogPrimitive.Popup className="fixed inset-y-0 right-0 z-50 flex h-dvh w-full flex-col gap-5 overflow-y-auto border-l bg-background p-5 shadow-xl outline-none sm:w-[clamp(320px,22vw,440px)]">
           {selected && data ? <>
             <DialogHeader className="sticky -top-5 z-10 -mx-5 -mt-5 border-b bg-background p-5 pr-12"><DialogTitle className="font-serif text-xl leading-7">{selected.company}</DialogTitle><DialogDescription>{[selected.companyType, selected.industry, ...selected.recruitmentTypes].filter(Boolean).join(" · ")}</DialogDescription><DialogClose render={<Button variant="ghost" size="icon" aria-label={t("closeDetails")} className="absolute right-3 top-4" />}><X aria-hidden /></DialogClose></DialogHeader>
@@ -220,6 +270,7 @@ function CampusCatalog({ initialQuery }: { initialQuery: CampusQuery }) {
               <div><dt className="mb-1 text-xs text-muted-foreground">{t("fields.updatedAt")}</dt><dd className="tabular-nums">{selected.updatedAt ?? t("notProvided")}</dd></div>
             </dl>
             <section><h2 className="mb-3 font-semibold">{t("fields.positions")}</h2><p className="whitespace-pre-wrap break-words text-sm leading-7">{selected.positions || t("notProvided")}</p></section>
+            <p className="text-xs text-muted-foreground">{t("recordSource", { name: selected.sourceLabel ?? data.source?.name ?? t("notProvided") })}</p>
             {selected.reviewNote ? <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-6 text-amber-900">{t("reviewNote", { note: selected.reviewNote })}</p> : null}
             <div className="flex flex-wrap gap-3 border-t border-line pt-5">
               {selected.applyUrl ? <a href={selected.applyUrl} target="_blank" rel="noopener noreferrer" className={buttonVariants({ className: "h-10 px-4" })}>{t("openApplication")}<ArrowUpRight aria-hidden /></a> : null}

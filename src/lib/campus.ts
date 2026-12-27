@@ -62,6 +62,7 @@ export function queryCampus(dataset: CampusDataset | null, query: CampusQuery, t
   const page = Math.min(query.page, pages);
   return {
     source: dataset ? { name: dataset.sourceName, preparedAt: dataset.preparedAt } : null,
+    sync: dataset?.sync,
     asOf: today,
     totalRecords: records.length,
     total: matches.length,
