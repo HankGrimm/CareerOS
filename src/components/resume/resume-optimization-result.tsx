@@ -6,6 +6,7 @@ import { ChevronDown, FileText, RotateCcw } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { ZoomableResumeCanvas } from "@/components/preview/zoomable-resume-canvas";
+import { EncouragementNote } from "@/components/shared/encouragement-note";
 import { WorkflowStepper } from "@/components/shared/workflow-stepper";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -150,6 +151,7 @@ export function ResumeOptimizationResult({
             <p className="text-sm font-medium text-primary">{t("summaryTitle")}</p>
             <h2 className="mt-2 font-serif text-2xl font-semibold">{title}</h2>
             <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">{description}</p>
+            <EncouragementNote scene="resumeOptimized" className="mt-2 max-w-3xl" />
           </div>
           <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
             {review?.onCancel ? (

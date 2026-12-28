@@ -18,6 +18,7 @@ import {
 } from "@/lib/career/fact-schema";
 import { getPointerValue, REQUIRED_FIELDS_BY_KIND } from "@/lib/career/fact-schema";
 import { StoryWorkspace } from "@/components/story/story-workspace";
+import { EncouragementNote } from "@/components/shared/encouragement-note";
 
 type FactSummary = {
   id: string;
@@ -181,6 +182,11 @@ export function ProfileWorkspace() {
         <p className="mt-1 text-sm text-muted-foreground">
           单一事实来源：未确认的信息不会成为正式职业事实，编辑简历也不会覆盖这里的原始经历。
         </p>
+        <EncouragementNote
+          scene={summary && summary.confirmedFacts > 0 ? "profileComplete" : "createResume"}
+          seed={summary?.confirmedFacts ?? 0}
+          className="mt-2"
+        />
       </div>
 
       {(message || error) && (

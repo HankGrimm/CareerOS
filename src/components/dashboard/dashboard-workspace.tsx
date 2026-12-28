@@ -18,6 +18,7 @@ import {
 } from "@/lib/dashboard";
 import type { ApplicationStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { EncouragementNote } from "@/components/shared/encouragement-note";
 import { useTranslations } from "next-intl";
 
 type DashboardWorkspaceProps = {
@@ -47,6 +48,7 @@ export function DashboardWorkspace({ summary, onNavigate, onAddApplication }: Da
 
   return (
     <div className="space-y-5">
+      <EncouragementNote scene="hero" className="font-serif text-base text-foreground" />
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <MetricButton icon={BriefcaseBusiness} label={t("metrics.submitted")} value={summary.metrics.submitted} onClick={() => onNavigate("pipeline")} />
         <MetricButton icon={ClipboardList} label={t("metrics.active")} value={summary.metrics.active} onClick={() => onNavigate("pipeline")} />

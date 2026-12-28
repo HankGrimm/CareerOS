@@ -5,6 +5,8 @@ import { useTranslations } from "next-intl";
 
 import { AiSettingsPanel } from "@/components/settings/ai-settings-panel";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
+import { useEncouragementMode, writeEncouragementMode } from "@/lib/encouragement-preference";
 import type { RedactedAiSettings } from "@/lib/ai/settings";
 import type { InitialData } from "@/components/app/types";
 
@@ -28,6 +30,7 @@ export function SettingsView({
   onStatus: (message: string) => void;
 }) {
   const t = useTranslations("settings");
+  const encouragementEnabled = useEncouragementMode();
   const [isClearingSampleData, setIsClearingSampleData] = useState(false);
   const [isResettingData, setIsResettingData] = useState(false);
 
@@ -70,6 +73,22 @@ export function SettingsView({
         onAgentAssistantVisibleChange={onAgentAssistantVisibleChange}
         onStatus={onStatus}
       />
+      <section className="rounded-lg border border-line bg-surface p-5 shadow-[0_18px_50px_rgba(49,48,48,0.05)]">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h3 className="text-base font-semibold">鼓励模式</h3>
+            <p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">
+              打开后，在创建简历、完善职业画像、优化简历、投递、投递失败和长期没有进展等节点显示一句短文案。文案只认可你实际做过的一步，不评价能力，也不掩盖问题。关闭后页面恢复为纯工具界面。
+            </p>
+          </div>
+          <Switch
+            id="encouragement-mode"
+            checked={encouragementEnabled}
+            onCheckedChange={writeEncouragementMode}
+            aria-label="鼓励模式"
+          />
+        </div>
+      </section>
       <section className="rounded-lg border border-line bg-surface p-5 shadow-[0_18px_50px_rgba(49,48,48,0.05)]">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>

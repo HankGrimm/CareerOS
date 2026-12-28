@@ -53,6 +53,8 @@ import {
 } from "recharts";
 
 import { SpeechTextarea } from "@/components/shared/speech-textarea";
+import { EncouragementNote, StatusEncouragement } from "@/components/shared/encouragement-note";
+import { isStalled } from "@/lib/encouragement";
 import {
   applicationSourceOptions,
   buildApplicationTimeline,
@@ -141,9 +143,17 @@ export function PipelineView({
   const editingApplication = applications.find((application) => application.id === editingApplicationId);
   const editingJob = editingApplication ? jobById.get(editingApplication.jobId) : undefined;
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
+  const daysSinceActivity = useMemo(() => {
+    if (applications.length === 0) return undefined;
+    const latest = applications.reduce((max, item) => Math.max(max, new Date(item.updatedAt).getTime()), 0);
+    if (!Number.isFinite(latest) || latest <= 0) return undefined;
+    return Math.floor((Date.now() - latest) / 86_400_000);
+  }, [applications]);
+  const pipelineScene = applications.length === 0 ? "applicationStarted" : isStalled(daysSinceActivity) ? "stalled" : null;
 
   return (
     <div className="space-y-5">
+      {pipelineScene ? <EncouragementNote scene={pipelineScene} seed={applications.length} /> : null}
       <PipelineOverview overview={overview} />
 
       <div className="space-y-3">
@@ -816,6 +826,7 @@ function PipelineApplicationCard({
       <p className="mt-2 line-clamp-2 text-xs leading-5 text-muted-foreground">
         {application.notes || t("card.noNotes")}
       </p>
+      <StatusEncouragement status={application.status} seed={application.id.length} />
       <div className="mt-3 grid gap-2 text-xs text-muted-foreground sm:grid-cols-2">
         <span className="rounded-md bg-surface-low px-2 py-1">{t("card.source", { source: sourceLabel(displaySource(job?.source), t) })}</span>
         <span className="rounded-md bg-surface-low px-2 py-1">
