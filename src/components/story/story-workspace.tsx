@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { RefreshCw, Sparkles } from "lucide-react";
+import { Check, Copy, RefreshCw, Sparkles } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
+import { COLLECTOR_CHAT_DESTINATIONS, COLLECTOR_PROMPT } from "@/lib/career/collector-prompt";
 import { FACT_KIND_LABELS, type CareerFactKind } from "@/lib/career/fact-schema";
 
 import { DraftReview } from "./draft-review";
@@ -25,6 +26,7 @@ export function StoryWorkspace() {
   const [sourceText, setSourceText] = useState("");
   const [kindHint, setKindHint] = useState<CareerFactKind | "">("");
   const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
@@ -40,6 +42,23 @@ export function StoryWorkspace() {
   useEffect(() => {
     void loadDrafts();
   }, [loadDrafts]);
+
+  async function copyCollectorPrompt() {
+    try {
+      await navigator.clipboard.writeText(COLLECTOR_PROMPT);
+      setCopied(true);
+      setError("");
+      setMessage("已复制采集提示词。打开你常用的 AI，粘贴后用语音或文字聊；聊完把带【经历】的那段贴回下面，生成待确认草稿。");
+      window.setTimeout(() => setCopied(false), 2500);
+    } catch {
+      setError("复制失败，请检查浏览器剪贴板权限后重试。");
+    }
+  }
+
+  async function openCollectorChat(url: string) {
+    await copyCollectorPrompt();
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
 
   async function createDraft() {
     if (!sourceText.trim()) return;
@@ -76,7 +95,7 @@ export function StoryWorkspace() {
         <CardHeader className="pb-3">
           <CardTitle className="text-base">经历采集（Career Storyteller）</CardTitle>
           <p className="text-sm text-muted-foreground">
-            粘贴或口述你的经历，AI 只负责整理成草稿；每个字段都要你确认后才会写入职业画像。
+            先复制这一份采集提示词，去你自己的 AI 里语音或文字聊。聊完把整理稿贴回来，会先生成待确认草稿，不会直接写入职业画像。
           </p>
         </CardHeader>
         <CardContent className="space-y-3">
@@ -85,11 +104,27 @@ export function StoryWorkspace() {
               {error || message}
             </div>
           )}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" variant="secondary" onClick={() => void copyCollectorPrompt()}>
+              {copied ? <Check className="mr-1.5 h-4 w-4" /> : <Copy className="mr-1.5 h-4 w-4" />}
+              {copied ? "已复制提示词" : "复制采集提示词"}
+            </Button>
+            {COLLECTOR_CHAT_DESTINATIONS.map((destination) => (
+              <Button
+                key={destination.id}
+                size="sm"
+                variant="outline"
+                onClick={() => void openCollectorChat(destination.url)}
+              >
+                {destination.label}
+              </Button>
+            ))}
+          </div>
           <Textarea
-            rows={5}
+            rows={8}
             value={sourceText}
             onChange={(event) => setSourceText(event.target.value)}
-            placeholder="例如：2024年3月到2024年9月在腾讯做产品经理实习，负责增长实验，把转化率从 3% 提到 4.5%……"
+            placeholder="把外部 AI 整理好的【经历】清单贴在这里。也可以直接口述：2024年3月到2024年9月在腾讯做产品经理实习……"
           />
           <div className="flex flex-wrap items-center gap-2">
             <select

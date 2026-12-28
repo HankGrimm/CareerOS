@@ -4,6 +4,7 @@ import { Prisma } from "@prisma/client";
 import { requireUserId } from "@/lib/auth/current-user";
 import { prisma } from "@/lib/db";
 
+import { buildPendingDraftFromDump } from "./collector-prompt";
 import { DraftValidationError, normalizeDraftForReview } from "./draft-normalize";
 import type { DraftItem } from "./draft-schema";
 import { extractCareerDraft } from "./extraction-task";
@@ -49,7 +50,12 @@ export async function createStoryDraft(input: CreateStoryDraftInput) {
   const profile = await ensureCareerProfile();
   const existingFacts = await loadExistingFactIdentities(userId);
 
-  const outcome = await extractCareerDraft({
+  const dumped = buildPendingDraftFromDump({
+    sourceText: input.sourceText,
+    existingFacts,
+    targetFactId: input.targetFactId,
+  });
+  const outcome = dumped ?? await extractCareerDraft({
     sourceText: input.sourceText,
     sourceType: input.sourceType,
     kindHint: input.kindHint,
