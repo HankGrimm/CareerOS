@@ -12,10 +12,11 @@ import {
   getDefaultAiModel,
   providerRequiresApiKey,
 } from "@/lib/ai/provider-registry";
-import type { RedactedAiSettings } from "@/lib/ai/settings";
+import { AI_THINKING_MODES, type AiThinkingMode, type RedactedAiSettings } from "@/lib/ai/settings";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -56,6 +57,10 @@ type AiSettingsRequestPayload = {
   clearApiKey?: boolean;
   aiEnabled: boolean;
   aiTemperature: number;
+  aiTopP: number;
+  aiMaxOutputTokens: number;
+  aiThinking: AiThinkingMode;
+  aiExtraBody: string;
 };
 
 const CUSTOM_MODEL_VALUE = "__custom_model__";
@@ -67,6 +72,10 @@ const DEFAULT_SETTINGS: RedactedAiSettings = {
   aiBaseUrl: DEFAULT_PROVIDER.baseUrl,
   aiEnabled: true,
   aiTemperature: 0.3,
+  aiTopP: 1,
+  aiMaxOutputTokens: 0,
+  aiThinking: "auto",
+  aiExtraBody: "",
   aiLastTestedAt: null,
   aiLastTestStatus: "untested",
   hasApiKey: false,
@@ -91,6 +100,10 @@ export function AiSettingsPanel({
   const [baseUrl, setBaseUrl] = useState(initial.aiBaseUrl || initialProvider.baseUrl);
   const [apiKey, setApiKey] = useState("");
   const [temperature, setTemperature] = useState(String(initial.aiTemperature));
+  const [topP, setTopP] = useState(String(initial.aiTopP));
+  const [maxOutputTokens, setMaxOutputTokens] = useState(String(initial.aiMaxOutputTokens));
+  const [thinking, setThinking] = useState<AiThinkingMode>(initial.aiThinking);
+  const [extraBody, setExtraBody] = useState(prettyExtraBody(initial.aiExtraBody));
   const [saved, setSaved] = useState(initial);
   const [status, setStatus] = useState("");
   const [customModel, setCustomModel] = useState(!initialProvider.models.includes(initialModel));
@@ -119,6 +132,10 @@ export function AiSettingsPanel({
       clearApiKey,
       aiEnabled: true,
       aiTemperature: Number(temperature),
+      aiTopP: Number(topP),
+      aiMaxOutputTokens: Number(maxOutputTokens),
+      aiThinking: thinking,
+      aiExtraBody: extraBody,
     };
   }
 
@@ -130,6 +147,10 @@ export function AiSettingsPanel({
     setBaseUrl(nextSettings.aiBaseUrl || nextProvider.baseUrl);
     setApiKey("");
     setTemperature(String(nextSettings.aiTemperature));
+    setTopP(String(nextSettings.aiTopP));
+    setMaxOutputTokens(String(nextSettings.aiMaxOutputTokens));
+    setThinking(nextSettings.aiThinking);
+    setExtraBody(prettyExtraBody(nextSettings.aiExtraBody));
     setCustomModel(!nextProvider.models.includes(nextSettings.aiModel));
     onSettingsChange(nextSettings);
   }
@@ -320,7 +341,7 @@ export function AiSettingsPanel({
                 />
               </div>
 
-              <Field label="Temperature" htmlFor="ai-temperature">
+              <Field label={t("temperature")} htmlFor="ai-temperature" hint={t("temperatureHint")}>
                 <Input
                   id="ai-temperature"
                   type="number"
@@ -332,6 +353,57 @@ export function AiSettingsPanel({
                 />
               </Field>
             </div>
+
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+              <Field label={t("topP")} htmlFor="ai-top-p" hint={t("topPHint")}>
+                <Input
+                  id="ai-top-p"
+                  type="number"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={topP}
+                  onChange={(event) => setTopP(event.target.value)}
+                />
+              </Field>
+              <Field label={t("maxOutputTokens")} htmlFor="ai-max-output" hint={t("maxOutputTokensHint")}>
+                <Input
+                  id="ai-max-output"
+                  type="number"
+                  min={0}
+                  max={128000}
+                  step={256}
+                  value={maxOutputTokens}
+                  onChange={(event) => setMaxOutputTokens(event.target.value)}
+                />
+              </Field>
+              <Field label={t("thinking")} htmlFor="ai-thinking" hint={t("thinkingHint")}>
+                <Select value={thinking} onValueChange={(value) => value && setThinking(value as AiThinkingMode)}>
+                  <SelectTrigger id="ai-thinking" className="w-full">
+                    <SelectValue placeholder={t("thinkingPlaceholder")} />
+                  </SelectTrigger>
+                  <SelectContent side="bottom" align="start" alignItemWithTrigger={false}>
+                    {AI_THINKING_MODES.map((mode) => (
+                      <SelectItem key={mode} value={mode}>
+                        {t(`thinkingModes.${mode}`)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+            </div>
+
+            <Field label={t("extraBody")} htmlFor="ai-extra-body" hint={t("extraBodyHint")}>
+              <Textarea
+                id="ai-extra-body"
+                value={extraBody}
+                onChange={(event) => setExtraBody(event.target.value)}
+                placeholder='{"thinking":{"type":"disabled"}}'
+                spellCheck={false}
+                rows={5}
+                className="min-h-28 font-mono text-sm"
+              />
+            </Field>
           </form>
         </section>
 
@@ -383,16 +455,29 @@ function InfoTile({ label, value }: { label: string; value: string }) {
 function Field({
   label,
   htmlFor,
+  hint,
   children,
 }: {
   label: string;
   htmlFor: string;
+  hint?: string;
   children: ReactNode;
 }) {
   return (
     <div className="space-y-2">
       <Label htmlFor={htmlFor}>{label}</Label>
       {children}
+      {hint ? <p className="text-xs leading-5 text-muted-foreground">{hint}</p> : null}
     </div>
   );
+}
+
+function prettyExtraBody(value: string) {
+  const trimmed = value.trim();
+  if (!trimmed) return "";
+  try {
+    return JSON.stringify(JSON.parse(trimmed), null, 2);
+  } catch {
+    return value;
+  }
 }

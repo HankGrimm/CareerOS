@@ -5,7 +5,7 @@ import { readCampusDataset } from "@/lib/campus-store";
 import { getAppData } from "@/lib/repository";
 import { createCareerAgent } from "./career-agent";
 
-vi.mock("@/lib/ai/client", () => ({ createAiModel: vi.fn(), getAiTemperature: vi.fn() }));
+vi.mock("@/lib/ai/client", () => ({ createAiModel: vi.fn(), getAiCallSettings: vi.fn(() => ({})) }));
 vi.mock("@/lib/campus-store", () => ({ readCampusDataset: vi.fn() }));
 vi.mock("@/lib/repository");
 

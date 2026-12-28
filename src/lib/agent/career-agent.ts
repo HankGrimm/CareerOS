@@ -1,6 +1,6 @@
 import { InferAgentUIMessage, ToolLoopAgent, stepCountIs, tool, type ModelMessage } from "ai";
 
-import { createAiModel, getAiTemperature } from "@/lib/ai/client";
+import { createAiModel, getAiCallSettings } from "@/lib/ai/client";
 import { AI_TASK_TIMEOUT_MS } from "@/lib/ai/tasks";
 import type { EffectiveAiSettings } from "@/lib/ai/settings";
 import { chinaDate } from "@/lib/campus";
@@ -53,7 +53,7 @@ export function createCareerAgent(
   return new ToolLoopAgent({
     id: "lujie-career-agent",
     model: createAiModel(settings),
-    temperature: getAiTemperature(settings),
+    ...getAiCallSettings(settings),
     maxRetries: 0,
     timeout: { chunkMs: AI_TASK_TIMEOUT_MS },
     stopWhen: stepCountIs(8),

@@ -7,7 +7,7 @@ import { getAppData, updateResumeVersion } from "@/lib/repository";
 import { createCareerAgent } from "./career-agent";
 import { AgentContextError } from "./message-context";
 
-vi.mock("@/lib/ai/client", () => ({ createAiModel: vi.fn(), getAiTemperature: vi.fn() }));
+vi.mock("@/lib/ai/client", () => ({ createAiModel: vi.fn(), getAiCallSettings: vi.fn(() => ({})) }));
 vi.mock("@/lib/repository");
 
 const usage = {

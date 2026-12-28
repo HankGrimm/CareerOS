@@ -4,7 +4,40 @@ import { z } from "zod";
 
 import { getAiProvider } from "./provider-registry";
 import type { EffectiveAiSettings } from "./settings";
-import { createAiModel, getAiTemperature } from "./client";
+import { createAiModel, getAiCallSettings, getAiTemperature } from "./client";
+
+it("maps Magpie-style sampling into AI SDK call settings", () => {
+  const provider = getAiProvider("custom-openai-compatible");
+  expect(getAiCallSettings({
+    provider, providerId: provider.id, model: "GLM-4.5-Flash", baseUrl: provider.baseUrl,
+    apiKey: "k", enabled: true, temperature: 0.2, topP: 0.8, maxOutputTokens: 1024, requiresApiKey: true,
+  })).toEqual({ temperature: 0.2, topP: 0.8, maxOutputTokens: 1024 });
+  expect(getAiCallSettings({
+    provider, providerId: provider.id, model: "GLM-4.5-Flash", baseUrl: provider.baseUrl,
+    apiKey: "k", enabled: true, temperature: 0.3, requiresApiKey: true,
+  })).toEqual({ temperature: 0.3 });
+});
+
+it("sends thinking and extra body on OpenAI-compatible requests", async () => {
+  const fetch = vi.fn(async (_url: string, init: RequestInit) => Response.json({
+    choices: [{ message: { role: "assistant", content: "ok" }, finish_reason: "stop" }],
+  }));
+  vi.stubGlobal("fetch", fetch);
+  try {
+    const provider = getAiProvider("custom-openai-compatible");
+    const config: EffectiveAiSettings = {
+      provider, providerId: provider.id, model: "GLM-4.5-Flash", baseUrl: "https://api.z.ai/api/paas/v4",
+      apiKey: "synthetic-key", enabled: true, temperature: 0.3, thinking: "disabled",
+      extraBody: { foo: "bar" }, requiresApiKey: true,
+    };
+    await createAiModel(config).doGenerate({ prompt: [{ role: "user", content: [{ type: "text", text: "hi" }] }] });
+    const body = JSON.parse(String(fetch.mock.lastCall![1].body));
+    expect(body.thinking).toEqual({ type: "disabled" });
+    expect(body.foo).toBe("bar");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 
 it("uses OpenAI Responses and omits unsupported temperature for GPT-6", () => {
   const settings: EffectiveAiSettings = {

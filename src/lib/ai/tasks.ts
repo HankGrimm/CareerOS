@@ -1,7 +1,7 @@
 import { generateText, type LanguageModel } from "ai";
 import { z } from "zod";
 
-import { createAiModel, getAiTemperature } from "./client";
+import { createAiModel, getAiCallSettings } from "./client";
 import { normalizeAiError } from "./errors";
 import type { EffectiveAiSettings } from "./settings";
 
@@ -35,6 +35,8 @@ export type AiObjectExecutor = <TSchema extends z.ZodType>(input: {
   system: string;
   prompt: string;
   temperature?: number;
+  topP?: number;
+  maxOutputTokens?: number;
   abortSignal?: AbortSignal;
   repairJson?: (text: string) => string;
 }) => Promise<{ object: z.infer<TSchema> }>;
@@ -63,7 +65,7 @@ export async function runAiObjectTask<TSchema extends z.ZodType>(
       schema: input.schema,
       system: input.system,
       prompt: input.prompt,
-      temperature: getAiTemperature(input.settings),
+      ...getAiCallSettings(input.settings),
       abortSignal: aiTaskAbortSignal(),
       repairJson: input.repairJson,
     });
@@ -101,6 +103,8 @@ async function defaultGenerateObject<TSchema extends z.ZodType>(input: {
   system: string;
   prompt: string;
   temperature?: number;
+  topP?: number;
+  maxOutputTokens?: number;
   abortSignal?: AbortSignal;
   repairJson?: (text: string) => string;
 }) {
@@ -110,6 +114,8 @@ async function defaultGenerateObject<TSchema extends z.ZodType>(input: {
     system: `${input.system}\n必须仅返回一个 JSON 对象，不要使用 Markdown 代码块。`,
     prompt: `JSON Schema：\n${schemaDescription}\n\n任务：\n${input.prompt}`,
     temperature: input.temperature,
+    ...(input.topP === undefined ? {} : { topP: input.topP }),
+    ...(input.maxOutputTokens === undefined ? {} : { maxOutputTokens: input.maxOutputTokens }),
     maxRetries: 0,
     abortSignal: input.abortSignal ?? AbortSignal.timeout(AI_TASK_TIMEOUT_MS),
   });

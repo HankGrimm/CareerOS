@@ -9,7 +9,7 @@ import { createAiModel } from "@/lib/ai/client";
 import { getAppData, getEffectiveAiRuntimeSettings, updateResumeVersion } from "@/lib/repository";
 import { POST } from "./route";
 
-vi.mock("@/lib/ai/client", () => ({ createAiModel: vi.fn(), getAiTemperature: vi.fn() }));
+vi.mock("@/lib/ai/client", () => ({ createAiModel: vi.fn(), getAiCallSettings: vi.fn(() => ({})) }));
 vi.mock("@/lib/repository");
 vi.mock("@/lib/agent/thread-store", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/agent/thread-store")>(),

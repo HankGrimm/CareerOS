@@ -185,6 +185,10 @@ model Settings {
   aiApiKey         String    @default("")
   aiEnabled        Boolean   @default(true)
   aiTemperature    Float     @default(0.3)
+  aiTopP           Float     @default(1)
+  aiMaxOutputTokens Int      @default(0)
+  aiThinking       String    @default("auto")
+  aiExtraBody      String    @default("")
   aiLastTestedAt   DateTime?
   aiLastTestStatus String    @default("untested")
   sampleDataCleared Boolean  @default(false)

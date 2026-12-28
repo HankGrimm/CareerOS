@@ -383,16 +383,7 @@ export async function getAppData(transaction?: Prisma.TransactionClient) {
     interviewPreparations: interviewPreparations.map(toInterviewPreparationRecord),
     settings: settings
       ? {
-          ai: redactAiSettings({
-            aiProvider: settings.aiProvider,
-            aiModel: settings.aiModel,
-            aiBaseUrl: settings.aiBaseUrl,
-            aiApiKey: settings.aiApiKey,
-            aiEnabled: settings.aiEnabled,
-            aiTemperature: settings.aiTemperature,
-            aiLastTestedAt: settings.aiLastTestedAt,
-            aiLastTestStatus: settings.aiLastTestStatus,
-          }),
+          ai: redactAiSettings(toStoredAiSettings(settings)),
           updatedAt: settings.updatedAt.toISOString(),
         }
       : null,
@@ -423,7 +414,11 @@ export async function updateAiSettings(input: AiSettingsInput) {
       existing.aiBaseUrl === patch.aiBaseUrl &&
       existing.aiApiKey === patch.aiApiKey &&
       existing.aiEnabled === patch.aiEnabled &&
-      existing.aiTemperature === patch.aiTemperature,
+      existing.aiTemperature === patch.aiTemperature &&
+      existing.aiTopP === patch.aiTopP &&
+      existing.aiMaxOutputTokens === patch.aiMaxOutputTokens &&
+      existing.aiThinking === patch.aiThinking &&
+      existing.aiExtraBody === patch.aiExtraBody,
   );
 
   const settings = existing
@@ -1238,6 +1233,10 @@ function toStoredAiSettings(settings: {
   aiApiKey: string;
   aiEnabled: boolean;
   aiTemperature: number;
+  aiTopP: number;
+  aiMaxOutputTokens: number;
+  aiThinking: string;
+  aiExtraBody: string;
   aiLastTestedAt: Date | null;
   aiLastTestStatus: string;
 }) {
@@ -1248,6 +1247,10 @@ function toStoredAiSettings(settings: {
     aiApiKey: settings.aiApiKey,
     aiEnabled: settings.aiEnabled,
     aiTemperature: settings.aiTemperature,
+    aiTopP: settings.aiTopP,
+    aiMaxOutputTokens: settings.aiMaxOutputTokens,
+    aiThinking: settings.aiThinking,
+    aiExtraBody: settings.aiExtraBody,
     aiLastTestedAt: settings.aiLastTestedAt,
     aiLastTestStatus: settings.aiLastTestStatus,
   };

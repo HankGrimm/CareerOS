@@ -164,6 +164,10 @@ function baseSettings(): StoredAiSettings {
     aiApiKey: "",
     aiEnabled: true,
     aiTemperature: 0.3,
+    aiTopP: 1,
+    aiMaxOutputTokens: 0,
+    aiThinking: "auto",
+    aiExtraBody: "",
     aiLastTestedAt: null,
     aiLastTestStatus: "untested",
   };

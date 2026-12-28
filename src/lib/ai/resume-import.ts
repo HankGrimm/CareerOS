@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { generateText, Output } from "ai";
 
-import { createAiModel } from "./client";
+import { createAiModel, getAiCallSettings } from "./client";
 import { parseAiJsonResponse, runAiObjectTask, type AiObjectExecutor, type AiTaskResult } from "./tasks";
 import type { EffectiveAiSettings } from "./settings";
 import { coerceResumeContent, normalizeResumeContent, resumeContentFromText, resumeContentSchema } from "../resume-content";
@@ -78,6 +78,7 @@ export async function parseResumeImagesWithAi(input: {
 
   const result = await generateText({
     model: createAiModel(input.settings),
+    ...getAiCallSettings(input.settings),
     ...(input.settings.providerId === "deepseek" ? { output: Output.json() } : {}),
     maxRetries: 0,
     abortSignal: AbortSignal.timeout(90_000),
