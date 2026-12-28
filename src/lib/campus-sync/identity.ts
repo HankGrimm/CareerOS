@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { CampusRecord } from "../campus";
 
 function normalize(value: string) {
@@ -28,7 +29,6 @@ function specificApplyKey(url: string | null) {
   }
 }
 
-/** Cross-source fingerprint so the same posting from potato / HU-eun / Greenhouse is stored once. */
 export function campusIdentityKey(record: Pick<CampusRecord, "company" | "recruitmentTypes" | "positions" | "location" | "targets" | "applyUrl" | "noticeUrl">) {
   const wechat = wechatNoticeKey(record.noticeUrl);
   if (wechat) return `wx:${wechat}`;
@@ -42,6 +42,14 @@ export function campusIdentityKey(record: Pick<CampusRecord, "company" | "recrui
     normalize(record.location),
     [...record.targets].map(normalize).sort().join(","),
   ].join(":");
+}
+
+export function campusSourceRecordId(
+  sourceId: string,
+  record: Pick<CampusRecord, "company" | "recruitmentTypes" | "positions" | "location" | "targets" | "applyUrl" | "noticeUrl">,
+) {
+  const hash = createHash("sha1").update(`${sourceId}\n${campusIdentityKey(record)}`).digest("hex").slice(0, 16);
+  return `${sourceId.replace(/[^a-z0-9-]/gi, "").slice(0, 8) || "src"}-${hash}`;
 }
 
 export function preferCampusRecord(next: CampusRecord, current: CampusRecord): CampusRecord {

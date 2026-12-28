@@ -20,6 +20,15 @@ describe("desktop HTTP boundary", () => {
     expect((await proxy(request("/api/settings/ai"))).status).toBe(401);
     expect((await proxy(request("/brand/lujie-mark.svg"))).headers.get("x-middleware-next")).toBe("1");
   });
+  it("lets Muse ingest posts skip the login cookie", async () => {
+    vi.stubEnv("LUJIE_DESKTOP_SESSION", "");
+    const request = new NextRequest(origin + "/api/campus/ingest", {
+      method: "POST",
+      headers: { "sec-fetch-site": "cross-site", authorization: "Bearer campus-ingest-token-ok" },
+    });
+    expect((await proxy(request)).headers.get("x-middleware-next")).toBe("1");
+  });
+
   it("blocks cross-site browser writes to the local web or Docker API", async () => {
     vi.stubEnv("LUJIE_DESKTOP_SESSION", "");
     const url = origin + "/api/settings/reset-data";

@@ -1,7 +1,6 @@
-import { createHash } from "node:crypto";
 import { chinaDate, keepFreshCampusRecords, type CampusRecord } from "../campus";
 import { parseHttpUrl, parsePotatoDate } from "./parse-potato";
-import { campusIdentityKey } from "./identity";
+import { campusSourceRecordId } from "./identity";
 
 const TEXT_LIMIT = 6000;
 const FETCH_TIMEOUT_MS = 20_000;
@@ -38,10 +37,6 @@ function list(value: unknown) {
   return [...new Set(items.map(text).filter(Boolean))].slice(0, 20);
 }
 
-function extraRecordId(sourceId: string, record: Pick<CampusRecord, "company" | "recruitmentTypes" | "positions" | "location" | "targets" | "applyUrl" | "noticeUrl">) {
-  const hash = createHash("sha1").update(`${sourceId}\n${campusIdentityKey(record)}`).digest("hex").slice(0, 16);
-  return `${sourceId.slice(0, 8)}-${hash}`;
-}
 
 export function parseHuEunList(rows: unknown, today = chinaDate()): CampusRecord[] {
   if (!Array.isArray(rows)) throw new Error("HU-eun 校招汇总格式无效。");
@@ -77,7 +72,7 @@ export function parseHuEunList(rows: unknown, today = chinaDate()): CampusRecord
       reviewNote: "来源：HU-eun 校招汇总",
       sourceRows: "hu-eun",
     };
-    records.push({ ...draft, id: extraRecordId("hu-eun", draft) });
+    records.push({ ...draft, id: campusSourceRecordId("hu-eun", draft) });
   }
   return keepFreshCampusRecords(records, today);
 }

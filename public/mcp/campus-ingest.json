@@ -1,0 +1,46 @@
+{
+  "name": "careeros-campus-ingest",
+  "description": "把 Muse 收集到的校招岗位写入 CareerOS 校招池。重复岗位会按微信公告、投递链接或公司+批次+岗位+地点+届别合并。",
+  "homepage": "https://resume.yuzhiying.xyz",
+  "tools": [
+    {
+      "name": "ingest_campus_jobs",
+      "description": "向 CareerOS 校招池提交一批岗位。需要 Authorization: Bearer <CAMPUS_INGEST_TOKEN>。一次最多 200 条。截止日期超过 15 天的会被丢弃。",
+      "inputSchema": {
+        "type": "object",
+        "required": ["records"],
+        "properties": {
+          "source": {
+            "type": "string",
+            "description": "来源标识，默认 muse。只允许字母、数字和短横线。",
+            "default": "muse"
+          },
+          "records": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 200,
+            "items": {
+              "type": "object",
+              "required": ["company", "positions"],
+              "properties": {
+                "company": { "type": "string", "description": "公司名称" },
+                "positions": { "type": "string", "description": "岗位名称，可逗号分隔" },
+                "location": { "type": "string" },
+                "companyType": { "type": "string", "description": "如 民企 / 外企 / 央国企" },
+                "industry": { "type": "string" },
+                "recruitmentTypes": { "type": "array", "items": { "type": "string" }, "description": "如 秋招、实习、补录" },
+                "targets": { "type": "array", "items": { "type": "string" }, "description": "如 2027届" },
+                "updatedAt": { "type": "string", "description": "YYYY-MM-DD 或 YYYY/MM/DD" },
+                "deadline": { "type": "string", "description": "截止日期或招满为止" },
+                "applyUrl": { "type": "string", "description": "http(s) 投递链接" },
+                "noticeUrl": { "type": "string", "description": "http(s) 公告链接" },
+                "exams": { "type": "array", "items": { "type": "string" } },
+                "notes": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

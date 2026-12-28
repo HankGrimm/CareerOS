@@ -46,13 +46,21 @@ export async function proxy(request: NextRequest) {
     return response;
   }
 
+  const { pathname } = request.nextUrl;
+
+  // Muse / MCP ingest uses a dedicated bearer token, not a browser session.
+  if (pathname === "/api/campus/ingest") {
+    const requestHeaders = new Headers(request.headers);
+    requestHeaders.delete(USER_HEADER);
+    return NextResponse.next({ request: { headers: requestHeaders } });
+  }
+
   // Web deployment: cross-site CSRF protection for mutating API calls.
-  if (crossSite && request.nextUrl.pathname.startsWith("/api/") &&
+  if (crossSite && pathname.startsWith("/api/") &&
       !["GET", "HEAD", "OPTIONS"].includes(request.method)) {
     return new NextResponse("Forbidden", { status: 403 });
   }
 
-  const { pathname } = request.nextUrl;
   if (isPublicAsset(pathname)) return NextResponse.next();
 
   // Never trust a client-supplied user id header.
