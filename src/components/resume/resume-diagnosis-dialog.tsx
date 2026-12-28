@@ -19,7 +19,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { ResumeDiagnosis, ResumeDiagnosisIssue } from "@/lib/ai/resume-diagnosis";
 import { isAiEditableResumeIssue } from "@/lib/ai/resume-diagnosis";
-import { readJsonResponse } from "@/lib/read-json-response";
+import { isRequestTimeoutError, readJsonResponse } from "@/lib/read-json-response";
 import type { ResumeContent } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -67,6 +67,7 @@ export function ResumeDiagnosisDialog({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ resume, locale }),
+        signal: AbortSignal.timeout(80_000),
       });
       const payload = await readJsonResponse<{
         diagnosis?: ResumeDiagnosis;
@@ -86,7 +87,7 @@ export function ResumeDiagnosisDialog({
       setSelectedIssueIds(recommendedIds);
       setStatus(payload.message ?? t("analysisDone"));
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : t("analysisFailed"));
+      setStatus(isRequestTimeoutError(error) ? t("analysisTimeout") : error instanceof Error ? error.message : t("analysisFailed"));
     } finally {
       setIsAnalyzing(false);
     }

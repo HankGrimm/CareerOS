@@ -1,5 +1,9 @@
 const GATEWAY_TIMEOUT_STATUSES = new Set([502, 504, 524]);
 
+export function isRequestTimeoutError(error: unknown) {
+  return error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
+}
+
 export function unexpectedHttpMessage(status: number, fallback: string, timeoutMessage?: string) {
   if (GATEWAY_TIMEOUT_STATUSES.has(status)) {
     return timeoutMessage ?? "请求超时，网关没有等到结果。请稍后重试。";

@@ -74,7 +74,7 @@ import {
 import { hasSeenFirstUseTour, markFirstUseTourSeen } from "@/lib/first-use-tour";
 import { installSaveCloseGuard } from "@/lib/save-close-guard";
 import { useResumeStore } from "@/stores/resume-store";
-import { parseJsonBody, readErrorMessage, unexpectedHttpMessage } from "@/lib/read-json-response";
+import { isRequestTimeoutError, parseJsonBody, readErrorMessage, unexpectedHttpMessage } from "@/lib/read-json-response";
 
 type ResumeMode = "library" | "editor";
 const AGENT_ASSISTANT_VISIBILITY_KEY = "lujie-careerkit:agent-assistant-visible:v1";
@@ -1302,6 +1302,7 @@ async function postJson(url: string, body: unknown, method = "POST") {
     method,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
+    ...(url.startsWith("/api/ai/") ? { signal: AbortSignal.timeout(80_000) } : {}),
   });
   const parsed = await parseJsonBody(response);
   if (parsed.html) {
@@ -1325,6 +1326,7 @@ async function postJson(url: string, body: unknown, method = "POST") {
 }
 
 function formatRequestError(error: unknown) {
+  if (isRequestTimeoutError(error)) return "请求超时，网关没有等到结果。请稍后重试。";
   if (error instanceof Error && error.message.trim()) return error.message.trim();
   return "请稍后重试";
 }

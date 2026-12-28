@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { readJsonResponse, unexpectedHttpMessage } from "./read-json-response";
+import { isRequestTimeoutError, readJsonResponse, unexpectedHttpMessage } from "./read-json-response";
 
 describe("readJsonResponse", () => {
   it("returns parsed JSON for a successful response", async () => {
@@ -36,5 +36,14 @@ describe("unexpectedHttpMessage", () => {
   it("uses the timeout copy for gateway statuses", () => {
     expect(unexpectedHttpMessage(524, "失败", "超时")).toBe("超时");
     expect(unexpectedHttpMessage(500, "失败", "超时")).toBe("失败");
+  });
+});
+
+describe("isRequestTimeoutError", () => {
+  it("recognizes browser AbortSignal timeouts", () => {
+    const timeout = new Error("signal timed out");
+    timeout.name = "TimeoutError";
+    expect(isRequestTimeoutError(timeout)).toBe(true);
+    expect(isRequestTimeoutError(new Error("简历诊断失败"))).toBe(false);
   });
 });

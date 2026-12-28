@@ -4,6 +4,7 @@ export type NormalizedAiError = {
     | "unauthorized"
     | "rate_limited"
     | "unsupported_model"
+    | "timeout"
     | "network"
     | "invalid_json"
     | "unknown";
@@ -13,6 +14,7 @@ export type NormalizedAiError = {
 export function normalizeAiError(error: unknown): NormalizedAiError {
   const text = safeErrorText(error);
   const lower = text.toLowerCase();
+  const name = errorName(error);
 
   if (lower.includes("missing") && lower.includes("api key")) {
     return {
@@ -56,9 +58,19 @@ export function normalizeAiError(error: unknown): NormalizedAiError {
   }
 
   if (
+    name === "TimeoutError" ||
+    name === "AbortError" ||
     lower.includes("timeout") ||
     lower.includes("timed out") ||
-    lower.includes("aborted") ||
+    lower.includes("aborted")
+  ) {
+    return {
+      code: "timeout",
+      message: "AI 响应超时。请稍后重试，或更换更快的模型。",
+    };
+  }
+
+  if (
     lower.includes("network") ||
     lower.includes("fetch") ||
     lower.includes("socket")
@@ -80,6 +92,10 @@ export function normalizeAiError(error: unknown): NormalizedAiError {
     code: "unknown",
     message: "AI 请求失败，请检查设置页的 Provider、模型和网络连接。",
   };
+}
+
+function errorName(error: unknown) {
+  return error instanceof Error ? error.name : "";
 }
 
 function safeErrorText(error: unknown) {

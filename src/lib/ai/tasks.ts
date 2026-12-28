@@ -21,12 +21,21 @@ export type AiObjectTaskInput<TSchema extends z.ZodType> = {
   repairJson?: (text: string) => string;
 };
 
+/** Abort the model call before Cloudflare's ~100s 524, with room for JSON handling. */
+export const AI_TASK_TIMEOUT_MS = 75_000;
+
+export function aiTaskAbortSignal(parent?: AbortSignal) {
+  const timeout = AbortSignal.timeout(AI_TASK_TIMEOUT_MS);
+  return parent ? AbortSignal.any([parent, timeout]) : timeout;
+}
+
 export type AiObjectExecutor = <TSchema extends z.ZodType>(input: {
   model: LanguageModel;
   schema: TSchema;
   system: string;
   prompt: string;
   temperature?: number;
+  abortSignal?: AbortSignal;
   repairJson?: (text: string) => string;
 }) => Promise<{ object: z.infer<TSchema> }>;
 
@@ -55,6 +64,7 @@ export async function runAiObjectTask<TSchema extends z.ZodType>(
       system: input.system,
       prompt: input.prompt,
       temperature: getAiTemperature(input.settings),
+      abortSignal: aiTaskAbortSignal(),
       repairJson: input.repairJson,
     });
 
@@ -91,6 +101,7 @@ async function defaultGenerateObject<TSchema extends z.ZodType>(input: {
   system: string;
   prompt: string;
   temperature?: number;
+  abortSignal?: AbortSignal;
   repairJson?: (text: string) => string;
 }) {
   const schemaDescription = JSON.stringify(z.toJSONSchema(input.schema));
@@ -99,6 +110,8 @@ async function defaultGenerateObject<TSchema extends z.ZodType>(input: {
     system: `${input.system}\n必须仅返回一个 JSON 对象，不要使用 Markdown 代码块。`,
     prompt: `JSON Schema：\n${schemaDescription}\n\n任务：\n${input.prompt}`,
     temperature: input.temperature,
+    maxRetries: 0,
+    abortSignal: input.abortSignal ?? AbortSignal.timeout(AI_TASK_TIMEOUT_MS),
   });
 
   let object: unknown;

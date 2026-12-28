@@ -17,7 +17,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { ApplicationMessageKind } from "@/lib/ai/application-message";
-import { readJsonResponse } from "@/lib/read-json-response";
+import { isRequestTimeoutError, readJsonResponse } from "@/lib/read-json-response";
 import type { ResumeContent } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -68,6 +68,7 @@ export function ApplicationMessageDialog({
           extraContext,
           locale,
         }),
+        signal: AbortSignal.timeout(80_000),
       });
       const payload = await readJsonResponse<{
         content?: string;
@@ -83,7 +84,7 @@ export function ApplicationMessageDialog({
       setMessages((current) => ({ ...current, [kind]: payload.content ?? "" }));
       setStatus(payload.message ?? t("done"));
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : t("failed"));
+      setStatus(isRequestTimeoutError(error) ? t("timeout") : error instanceof Error ? error.message : t("failed"));
     } finally {
       setIsGenerating(false);
     }

@@ -82,6 +82,53 @@ describe("AI task runner", () => {
     expect(result.message).not.toContain("sk-secret");
   });
 
+  it("passes an abort signal so the model call can stop before the gateway timeout", async () => {
+    let received: AbortSignal | undefined;
+    await runAiObjectTask(
+      {
+        settings: enabledLocalSettings(),
+        schema: testSchema,
+        system: "Return JSON.",
+        prompt: "Say hi.",
+        fallback: { value: "fallback" },
+        taskLabel: "测试任务",
+      },
+      {
+        generateObject: async ({ abortSignal, schema }) => {
+          received = abortSignal;
+          return { object: schema.parse({ value: "ai" }) };
+        },
+      },
+    );
+
+    expect(received).toBeInstanceOf(AbortSignal);
+    expect(received?.aborted).toBe(false);
+  });
+
+  it("falls back with a timeout message when the model call is aborted", async () => {
+    const result = await runAiObjectTask(
+      {
+        settings: enabledLocalSettings(),
+        schema: testSchema,
+        system: "Return JSON.",
+        prompt: "Say hi.",
+        fallback: { value: "fallback" },
+        taskLabel: "测试任务",
+      },
+      {
+        generateObject: async () => {
+          const error = new Error("The operation was aborted due to timeout");
+          error.name = "TimeoutError";
+          throw error;
+        },
+      },
+    );
+
+    expect(result.source).toBe("fallback");
+    expect(result.data).toEqual({ value: "fallback" });
+    expect(result.message).toContain("超时");
+  });
+
   it("does not claim a local result when schema parsing fails", async () => {
     const result = await runAiObjectTask(
       {

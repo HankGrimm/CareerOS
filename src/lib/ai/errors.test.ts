@@ -21,6 +21,19 @@ describe("AI error normalization", () => {
     });
   });
 
+  it("explains aborted and timed-out model calls", () => {
+    const timeout = new Error("The operation was aborted due to timeout");
+    timeout.name = "TimeoutError";
+    expect(normalizeAiError(timeout)).toMatchObject({
+      code: "timeout",
+      message: expect.stringContaining("超时"),
+    });
+
+    const aborted = new Error("This operation was aborted");
+    aborted.name = "AbortError";
+    expect(normalizeAiError(aborted).code).toBe("timeout");
+  });
+
   it("keeps unknown errors safe and user-facing", () => {
     const result = normalizeAiError(new Error("socket hang up with secret sk-123"));
 
