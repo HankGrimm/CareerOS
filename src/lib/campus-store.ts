@@ -13,6 +13,14 @@ const statusPath = path.join(runtimeDir, "status.json");
 let cached: { stamp: string; data: CampusDataset } | undefined;
 let seeded: Promise<void> | undefined;
 
+export type CampusSyncSourceReport = {
+  id: string;
+  name: string;
+  ok: boolean;
+  count: number;
+  message?: string;
+};
+
 export type CampusSyncStatus = {
   state: "idle" | "running" | "ok" | "error";
   source?: string;
@@ -20,9 +28,12 @@ export type CampusSyncStatus = {
   finishedAt?: string;
   sheetRows?: number;
   imported?: number;
+  extrasImported?: number;
+  extrasFailed?: number;
   total?: number;
   preparedAt?: string;
   message?: string;
+  sources?: CampusSyncSourceReport[];
 };
 
 export function campusDatasetPath() {

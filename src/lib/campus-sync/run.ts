@@ -1,6 +1,7 @@
 import { chinaDate } from "../campus";
 import { parseCampusDataset } from "../campus-dataset.mjs";
 import { readCampusDataset, writeCampusDataset, writeCampusSyncStatus, type CampusSyncStatus } from "../campus-store";
+import { EXTRA_CAMPUS_SOURCES, extraSourcesEnabled, fetchExtraCampusSources } from "./extra-sources";
 import { buildCampusDataset, mergeCampusRecords, recordsFromCsv } from "./parse-potato";
 import { fetchPotatoSheetCsv } from "./tencent-docs";
 
@@ -15,27 +16,41 @@ export async function syncCampusCatalog(options: { token?: string } = {}): Promi
     if (incoming.length < MIN_RECORDS) {
       throw new Error(`土豆表有效记录过少（${incoming.length}），已保留现有校招库。`);
     }
+    const extras = extraSourcesEnabled()
+      ? await fetchExtraCampusSources()
+      : { records: [], reports: EXTRA_CAMPUS_SOURCES.map((source) => ({ id: source.id, name: source.name, ok: false, count: 0, message: "附加源已关闭。" })) };
     const current = await readCampusDataset().catch(() => null);
-    const merged = mergeCampusRecords([current?.records ?? [], incoming], today);
+    const merged = mergeCampusRecords([current?.records ?? [], incoming, extras.records], today);
     const dataset = parseCampusDataset(JSON.stringify(buildCampusDataset(merged, chinaDate())));
     await writeCampusDataset(dataset);
+    const extrasOk = extras.reports.filter((item) => item.ok).length;
+    const extrasFailed = extras.reports.filter((item) => !item.ok).length;
+    const extrasImported = extras.records.length;
     const status: CampusSyncStatus = {
       state: "ok",
-      source: "potato",
+      source: "pool",
       startedAt,
       finishedAt: new Date().toISOString(),
       sheetRows: totalRows,
       imported: incoming.length,
+      extrasImported,
+      extrasFailed,
       total: dataset.records.length,
       preparedAt: dataset.preparedAt,
-      message: `已同步土豆投递表 ${incoming.length} 条，目录现有 ${dataset.records.length} 条。`,
+      sources: [
+        { id: "potato", name: "土豆投递表", ok: true, count: incoming.length },
+        ...extras.reports,
+      ],
+      message: extrasFailed
+        ? `已同步土豆 ${incoming.length} 条，附加源成功 ${extrasOk}/${extras.reports.length}，去重后目录 ${dataset.records.length} 条。`
+        : `已同步土豆 ${incoming.length} 条、附加源 ${extrasImported} 条，去重后目录 ${dataset.records.length} 条。`,
     };
     await writeCampusSyncStatus(status);
     return status;
   } catch (error) {
     const status: CampusSyncStatus = {
       state: "error",
-      source: "potato",
+      source: "pool",
       startedAt,
       finishedAt: new Date().toISOString(),
       message: error instanceof Error ? error.message : "校招库同步失败。",

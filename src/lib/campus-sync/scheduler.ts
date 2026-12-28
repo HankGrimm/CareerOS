@@ -20,7 +20,7 @@ export function campusSyncEnabled() {
 export async function runScheduledCampusSync() {
   if (running || !campusSyncEnabled()) return;
   running = true;
-  await writeCampusSyncStatus({ state: "running", source: "potato", startedAt: new Date().toISOString(), message: "正在同步土豆投递表…" });
+  await writeCampusSyncStatus({ state: "running", source: "pool", startedAt: new Date().toISOString(), message: "正在同步校招池（土豆 + 附加源）…" });
   try {
     await syncCampusCatalog();
   } catch (error) {

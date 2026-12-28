@@ -41,7 +41,7 @@ export async function POST() {
     return NextResponse.json({ error: "校招库正在同步，请稍后再试。" }, { status: 409 });
   }
   syncing = true;
-  await writeCampusSyncStatus({ state: "running", source: "potato", startedAt: new Date().toISOString(), message: "正在同步土豆投递表…" });
+  await writeCampusSyncStatus({ state: "running", source: "pool", startedAt: new Date().toISOString(), message: "正在同步校招池（土豆 + 附加源）…" });
   try {
     const status = await syncCampusCatalog();
     return NextResponse.json({ status, skippedSources: DISABLED_SOURCES });

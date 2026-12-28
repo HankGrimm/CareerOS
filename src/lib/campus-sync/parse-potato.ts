@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { chinaDate, keepFreshCampusRecords, type CampusRecord } from "../campus";
+import { campusIdentityKey, preferCampusRecord } from "./identity";
 
 export const POTATO_SOURCE_NAME = "土豆🥔28.27.26.25届岗位投递表②";
 export const POTATO_SOURCE_URL = "https://docs.qq.com/sheet/DRG12ZmNtSkJQbVdS?tab=BB08J2";
@@ -174,10 +175,26 @@ export function recordsFromCsv(csv: string, startRowIndex = 0, today = chinaDate
 
 export function mergeCampusRecords(groups: CampusRecord[][], today = chinaDate()) {
   const byId = new Map<string, CampusRecord>();
+  const byIdentity = new Map<string, string>();
   for (const group of groups) {
     for (const record of group) {
+      const identity = campusIdentityKey(record);
+      const existingId = byIdentity.get(identity);
+      if (existingId) {
+        const current = byId.get(existingId);
+        if (!current) continue;
+        byId.set(existingId, preferCampusRecord(record, current));
+        continue;
+      }
       const current = byId.get(record.id);
-      if (!current || isNewer(record, current)) byId.set(record.id, record);
+      if (!current) {
+        byId.set(record.id, record);
+        byIdentity.set(identity, record.id);
+        continue;
+      }
+      const merged = preferCampusRecord(record, current);
+      byId.set(current.id, merged);
+      byIdentity.set(identity, current.id);
     }
   }
   return keepFreshCampusRecords([...byId.values()], today).sort((left, right) => {
@@ -194,12 +211,6 @@ export function buildCampusDataset(records: CampusRecord[], preparedAt = chinaDa
     preparedAt,
     records: keepFreshCampusRecords(records, preparedAt),
   };
-}
-
-function isNewer(next: CampusRecord, current: CampusRecord) {
-  const dateOrder = (next.updatedAt ?? "").localeCompare(current.updatedAt ?? "");
-  if (dateOrder !== 0) return dateOrder > 0;
-  return Number.parseInt(next.sourceRows.replace(/\D/g, ""), 10) >= Number.parseInt(current.sourceRows.replace(/\D/g, ""), 10);
 }
 
 function clip(value: string) {
