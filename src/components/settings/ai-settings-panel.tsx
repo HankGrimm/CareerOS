@@ -12,7 +12,8 @@ import {
   getDefaultAiModel,
   providerRequiresApiKey,
 } from "@/lib/ai/provider-registry";
-import { AI_THINKING_MODES, type AiThinkingMode, type RedactedAiSettings } from "@/lib/ai/settings";
+import { AI_THINKING_MODES, type AiRelayMode, type AiThinkingMode, type RedactedAiSettings } from "@/lib/ai/settings";
+import { clearLocalAiKey, previewLocalAiKey, saveLocalAiKey } from "@/lib/ai/local-relay-client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -61,6 +62,7 @@ type AiSettingsRequestPayload = {
   aiMaxOutputTokens: number;
   aiThinking: AiThinkingMode;
   aiExtraBody: string;
+  aiRelayMode?: AiRelayMode;
 };
 
 const CUSTOM_MODEL_VALUE = "__custom_model__";
@@ -76,6 +78,7 @@ const DEFAULT_SETTINGS: RedactedAiSettings = {
   aiMaxOutputTokens: 0,
   aiThinking: "auto",
   aiExtraBody: "",
+  aiRelayMode: "SERVER",
   aiLastTestedAt: null,
   aiLastTestStatus: "untested",
   hasApiKey: false,
@@ -104,6 +107,9 @@ export function AiSettingsPanel({
   const [maxOutputTokens, setMaxOutputTokens] = useState(String(initial.aiMaxOutputTokens));
   const [thinking, setThinking] = useState<AiThinkingMode>(initial.aiThinking);
   const [extraBody, setExtraBody] = useState(prettyExtraBody(initial.aiExtraBody));
+  const [relayMode, setRelayMode] = useState<AiRelayMode>(initial.aiRelayMode ?? "SERVER");
+  const relayUserId = initial.relayUserId ?? "default";
+  const [localKeyPreview, setLocalKeyPreview] = useState(() => previewLocalAiKey(relayUserId));
   const [saved, setSaved] = useState(initial);
   const [status, setStatus] = useState("");
   const [customModel, setCustomModel] = useState(!initialProvider.models.includes(initialModel));
@@ -121,15 +127,19 @@ export function AiSettingsPanel({
   const requiresKey = providerRequiresApiKey(providerId);
   const canEditBaseUrl = Boolean(provider.baseUrlEditable);
   const selectedModelValue = customModel ? CUSTOM_MODEL_VALUE : model;
-  const apiKeyStatus = saved.hasApiKey ? t("savedKey") : t("missingKey");
+  const apiKeyStatus = relayMode === "LOCAL"
+    ? (localKeyPreview ? `本机已保存（${localKeyPreview}）` : "本机未保存 Key")
+    : (saved.hasApiKey ? t("savedKey") : t("missingKey"));
 
   function buildSettingsPayload(clearApiKey: boolean): AiSettingsRequestPayload {
+    const isLocal = relayMode === "LOCAL";
     return {
       aiProvider: providerId,
       aiModel: model,
       aiBaseUrl: baseUrl,
-      aiApiKey: clearApiKey ? "" : apiKey,
-      clearApiKey,
+      aiApiKey: isLocal || clearApiKey ? "" : apiKey,
+      clearApiKey: isLocal || clearApiKey,
+      aiRelayMode: relayMode,
       aiEnabled: true,
       aiTemperature: Number(temperature),
       aiTopP: Number(topP),
@@ -151,6 +161,8 @@ export function AiSettingsPanel({
     setMaxOutputTokens(String(nextSettings.aiMaxOutputTokens));
     setThinking(nextSettings.aiThinking);
     setExtraBody(prettyExtraBody(nextSettings.aiExtraBody));
+    setRelayMode(nextSettings.aiRelayMode ?? "SERVER");
+    setLocalKeyPreview(previewLocalAiKey(nextSettings.relayUserId ?? relayUserId));
     setCustomModel(!nextProvider.models.includes(nextSettings.aiModel));
     onSettingsChange(nextSettings);
   }
@@ -180,9 +192,21 @@ export function AiSettingsPanel({
   }
 
   async function saveSettings({ clearApiKey }: { clearApiKey: boolean }) {
+    if (relayMode === "LOCAL" && clearApiKey) {
+      clearLocalAiKey(relayUserId);
+      setLocalKeyPreview("");
+      setApiKey("");
+      onStatus("已清除本机 API Key。");
+      setStatus("已清除本机 API Key。");
+      return;
+    }
+
     setIsSaving(true);
     setStatus(clearApiKey ? t("deletingKey") : t("savingSettings"));
     try {
+      if (relayMode === "LOCAL" && apiKey.trim()) {
+        saveLocalAiKey(relayUserId, apiKey);
+      }
       const response = await fetch("/api/settings/ai", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -196,8 +220,11 @@ export function AiSettingsPanel({
         throw new Error(getResponseMessage(payload, t("saveFailed")));
       }
       applyReturnedSettings(payload.settings);
-      onStatus(clearApiKey ? t("keyDeleted") : t("settingsSaved"));
-      setStatus(clearApiKey ? t("keyDeletedStatus") : t("settingsSavedStatus"));
+      const message = relayMode === "LOCAL"
+        ? "本机直连已保存：API Key 只存在当前浏览器，服务器不会保存。"
+        : (clearApiKey ? t("keyDeleted") : t("settingsSaved"));
+      onStatus(message);
+      setStatus(message);
     } catch (error) {
       const message = error instanceof Error ? error.message : t("saveFailed");
       setStatus(message);
@@ -211,10 +238,23 @@ export function AiSettingsPanel({
     setIsTesting(true);
     setStatus(t("testingConnection"));
     try {
+      if (relayMode === "LOCAL") {
+        if (apiKey.trim()) saveLocalAiKey(relayUserId, apiKey);
+        const saveResponse = await fetch("/api/settings/ai", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(buildSettingsPayload(false)),
+        });
+        const savePayload = (await saveResponse.json()) as SettingsResponse | ErrorResponse;
+        if (!saveResponse.ok || !("settings" in savePayload)) {
+          throw new Error(getResponseMessage(savePayload, t("saveFailed")));
+        }
+        applyReturnedSettings(savePayload.settings);
+      }
       const response = await fetch("/api/settings/ai/test", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(buildSettingsPayload(false)),
+        body: relayMode === "LOCAL" ? undefined : JSON.stringify(buildSettingsPayload(false)),
       });
       const payload = (await response.json()) as SettingsResponse | ErrorResponse;
       if (!response.ok) {
@@ -245,6 +285,31 @@ export function AiSettingsPanel({
           </div>
 
           <form id="ai-settings-form" onSubmit={handleSave} className="flex flex-col gap-5">
+            <div className="flex flex-col gap-3 rounded-lg border border-line bg-surface-low px-4 py-3">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-sm font-medium">本机直连（浏览器发请求）</p>
+                  <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                    打开后 API Key 只保存在当前浏览器，请求由你的电脑直接发往下面的 Base URL，不经过服务器；适合只有内网能访问的模型。需要上游支持浏览器直连（CORS）。
+                  </p>
+                </div>
+                <Switch
+                  id="ai-relay-mode"
+                  checked={relayMode === "LOCAL"}
+                  onCheckedChange={(checked) => {
+                    const next: AiRelayMode = checked ? "LOCAL" : "SERVER";
+                    setRelayMode(next);
+                    setStatus(next === "LOCAL"
+                      ? "已选择本机直连：填写 Key 后点保存，密钥只写入当前浏览器。"
+                      : "已选择服务器转发：请填写并保存服务器密钥。");
+                  }}
+                />
+              </div>
+              <p className="text-xs text-muted-foreground">
+                当前模式：{relayMode === "LOCAL" ? "本机直连（LOCAL）" : "服务器转发（SERVER）"}
+              </p>
+            </div>
+
             <div className="grid gap-4 md:grid-cols-2">
               <Field label="Provider" htmlFor="ai-provider">
                 <Select value={providerId} onValueChange={(value) => value && handleProviderChange(value)}>
@@ -317,13 +382,19 @@ export function AiSettingsPanel({
                 />
               </Field>
 
-              <Field label={requiresKey ? t("apiKey") : t("apiKeyOptional")} htmlFor="ai-api-key">
+              <Field
+                label={relayMode === "LOCAL" ? "本机 API Key（只存浏览器）" : (requiresKey ? t("apiKey") : t("apiKeyOptional"))}
+                htmlFor="ai-api-key"
+                hint={relayMode === "LOCAL" ? (localKeyPreview ? `本机已保存：${localKeyPreview}` : "本机尚未保存 Key") : undefined}
+              >
                 <Input
                   id="ai-api-key"
                   type="password"
                   value={apiKey}
                   onChange={(event) => setApiKey(event.target.value)}
-                  placeholder={saved.hasApiKey ? t("apiKeySavedPlaceholder") : t("apiKeyPlaceholder")}
+                  placeholder={relayMode === "LOCAL"
+                    ? (localKeyPreview ? "输入新 Key 以替换本机密钥" : "输入本机 API Key")
+                    : (saved.hasApiKey ? t("apiKeySavedPlaceholder") : t("apiKeyPlaceholder"))}
                   autoComplete="off"
                 />
               </Field>
@@ -412,7 +483,7 @@ export function AiSettingsPanel({
         <Separator />
 
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-          <InfoTile label={t("runtime")} value={t("runtimeLocal")} />
+          <InfoTile label={t("runtime")} value={relayMode === "LOCAL" ? "浏览器本机直连" : "服务器转发"} />
           <InfoTile label={t("dataLocation")} value="SQLite" />
           <InfoTile label={t("keyStorage")} value={apiKeyStatus} />
           <InfoTile label={t("testStatus")} value={t(`status.${saved.aiLastTestStatus}`)} />
@@ -421,9 +492,14 @@ export function AiSettingsPanel({
       <CardFooter className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm font-medium text-muted-foreground">{apiKeyStatus}</p>
         <div className="flex flex-wrap justify-end gap-3">
-          <Button type="button" variant="outline" onClick={() => saveSettings({ clearApiKey: true })} disabled={isSaving || isTesting || !saved.hasApiKey}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => saveSettings({ clearApiKey: true })}
+            disabled={isSaving || isTesting || (relayMode === "LOCAL" ? !localKeyPreview : !saved.hasApiKey)}
+          >
             <Trash2 className="h-4 w-4" />
-            {t("deleteKey")}
+            {relayMode === "LOCAL" ? "清除本机 Key" : t("deleteKey")}
           </Button>
           <Button type="button" variant="outline" onClick={handleTest} disabled={isSaving || isTesting}>
             <PlugZap className="h-4 w-4" />

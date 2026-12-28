@@ -189,6 +189,7 @@ model Settings {
   aiMaxOutputTokens Int      @default(0)
   aiThinking       String    @default("auto")
   aiExtraBody      String    @default("")
+  aiRelayMode      String    @default("SERVER")
   aiLastTestedAt   DateTime?
   aiLastTestStatus String    @default("untested")
   sampleDataCleared Boolean  @default(false)

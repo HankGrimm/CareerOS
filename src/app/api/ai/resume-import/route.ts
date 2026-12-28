@@ -73,7 +73,7 @@ export async function POST(request: Request) {
     }
 
     if (!settings.enabled) return Response.json({ error: VISION_SETUP_MESSAGE }, { status: 422 });
-    const mayUseQwenDocument = settings.providerId === "qwen";
+    const mayUseQwenDocument = settings.providerId === "qwen" && settings.relayMode !== "LOCAL";
     if (kind === "image" || kind === "pdf") {
       const model = settings.model.split("/").at(-1) ?? settings.model;
       if (/^(?:deepseek-v4-pro|gpt-oss[-:](?:20b|120b))$/i.test(model)) {

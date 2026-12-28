@@ -175,6 +175,27 @@ describe("AI settings helpers", () => {
     expect(runtime.maxOutputTokens).toBeUndefined();
     expect(runtime.thinking).toBe("auto");
     expect(runtime.extraBody).toEqual({});
+    expect(runtime.relayMode).toBe("SERVER");
+  });
+
+  it("clears the server key in LOCAL mode while keeping runtime enabled", () => {
+    const encryptedKey = encryptLocalSecret("sk-should-not-be-stored");
+    const patch = buildAiSettingsPatch({
+      aiProvider: "openai",
+      aiModel: "gpt-5.5",
+      aiBaseUrl: "https://api.openai.com/v1",
+      aiApiKey: "sk-new-key",
+      aiRelayMode: "LOCAL",
+      aiEnabled: true,
+      aiTemperature: 0.3,
+    }, { encryptedApiKey: encryptedKey });
+
+    expect(patch.aiApiKey).toBe("");
+    expect(patch.aiRelayMode).toBe("LOCAL");
+    const runtime = getEffectiveAiSettings(stored({ aiProvider: "openai", aiApiKey: "", aiRelayMode: "LOCAL" }));
+    expect(runtime.relayMode).toBe("LOCAL");
+    expect(runtime.enabled).toBe(true);
+    expect(runtime.apiKey).toBe("");
   });
 });
 

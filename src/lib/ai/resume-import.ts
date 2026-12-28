@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { generateText, Output } from "ai";
 
 import { createAiModel, getAiCallSettings } from "./client";
-import { parseAiJsonResponse, runAiObjectTask, type AiObjectExecutor, type AiTaskResult } from "./tasks";
+import { parseAiJsonResponse, runAiObjectTask, runRelayTask, type AiObjectExecutor, type AiTaskResult } from "./tasks";
 import type { EffectiveAiSettings } from "./settings";
 import { coerceResumeContent, normalizeResumeContent, resumeContentFromText, resumeContentSchema } from "../resume-content";
 import type { ResumeContent } from "../types";
@@ -23,6 +23,9 @@ export async function parseResumeWithQwenDoc(input: {
   file: File;
   settings: EffectiveAiSettings;
 }): Promise<ResumeContent> {
+  if (input.settings.relayMode === "LOCAL") {
+    throw new Error("本机直连模式不支持百炼文档上传接口，请使用文本解析或图片识别。");
+  }
   if (input.settings.providerId !== "qwen") {
     throw new Error("当前 AI Provider 不是阿里百炼 / Qwen。");
   }
@@ -76,30 +79,49 @@ export async function parseResumeImagesWithAi(input: {
   context.font = "bold 68px monospace";
   context.fillText(code, 40, 88);
 
-  const result = await generateText({
-    model: createAiModel(input.settings),
-    ...getAiCallSettings(input.settings),
-    ...(input.settings.providerId === "deepseek" ? { output: Output.json() } : {}),
-    maxRetries: 0,
-    abortSignal: AbortSignal.timeout(90_000),
-    messages: [{
-      role: "user",
-      content: [
-        {
-          type: "text",
-          text: [
-            "第一张图片是校验图，请逐字读出其中的六位字符。其余图片才是简历，按原文件页序排列。",
-            buildResumeImportPrompt(input.fileName),
-            '把上述简历对象放在 resume 字段，最终只返回 {"imageCode":"校验图上的六位字符","resume":{...}}。图片无法辨认时请留空，禁止猜测或将校验码写入简历。',
-          ].join("\n"),
-        },
-        { type: "image", image: canvas.toBuffer("image/png") },
-        ...input.images.map((image) => ({ type: "image" as const, image })),
-      ],
-    }],
-  });
-  if (result.finishReason !== "stop") throw new Error("模型未完整返回简历解析结果。");
-  const output = parseAiJsonResponse(result.text);
+  const imagePrompt = [
+    "第一张图片是校验图，请逐字读出其中的六位字符。其余图片才是简历，按原文件页序排列。",
+    buildResumeImportPrompt(input.fileName),
+    '把上述简历对象放在 resume 字段，最终只返回 {"imageCode":"校验图上的六位字符","resume":{...}}。图片无法辨认时请留空，禁止猜测或将校验码写入简历。',
+  ].join("\n");
+
+  let responseText: string;
+  if (input.settings.relayMode === "LOCAL") {
+    const images = [canvas.toBuffer("image/png"), ...input.images].map((image) => ({
+      mimeType: "image/png",
+      base64: image.toString("base64"),
+    }));
+    const totalBytes = images.reduce((sum, image) => sum + image.base64.length, 0);
+    if (totalBytes > 20 * 1024 * 1024) {
+      throw new Error("简历图片过大，无法由浏览器直连解析，请改用文字版简历。");
+    }
+    const relay = await runRelayTask({
+      settings: input.settings,
+      system: "你是简历信息抽取助手，必须仅返回一个 JSON 对象，不要使用 Markdown 代码块。",
+      prompt: imagePrompt,
+      images,
+    });
+    responseText = relay.text;
+  } else {
+    const result = await generateText({
+      model: createAiModel(input.settings),
+      ...getAiCallSettings(input.settings),
+      ...(input.settings.providerId === "deepseek" ? { output: Output.json() } : {}),
+      maxRetries: 0,
+      abortSignal: AbortSignal.timeout(90_000),
+      messages: [{
+        role: "user",
+        content: [
+          { type: "text", text: imagePrompt },
+          { type: "image", image: canvas.toBuffer("image/png") },
+          ...input.images.map((image) => ({ type: "image" as const, image })),
+        ],
+      }],
+    });
+    if (result.finishReason !== "stop") throw new Error("模型未完整返回简历解析结果。");
+    responseText = result.text;
+  }
+  const output = parseAiJsonResponse(responseText);
   if (!output || typeof output !== "object" || !("imageCode" in output) ||
       typeof output.imageCode !== "string" || output.imageCode.trim().toUpperCase() !== code ||
       !("resume" in output)) {

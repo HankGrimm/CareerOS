@@ -47,6 +47,7 @@ import { AppSidebar } from "@/components/app/app-sidebar";
 import { AppTopbar } from "@/components/app/app-topbar";
 import { FirstUseTour } from "@/components/app/first-use-tour";
 import { AgentAssistant } from "@/components/agent/agent-assistant";
+import { RelayWorker } from "@/components/ai/relay-worker";
 import type { HeaderMenuKey } from "@/components/app/header-menu";
 import { navItems } from "@/components/app/navigation";
 import {
@@ -1002,6 +1003,7 @@ export function CareerKitApp({
 
   return (
     <div className="min-h-screen bg-background text-foreground">
+      <RelayWorker enabled={aiSettings?.aiRelayMode === "LOCAL"} />
       <AppSidebar active={active} hidden={isResumeEditor} onNavigate={navigateTo} />
       <AppTopbar
         active={active}

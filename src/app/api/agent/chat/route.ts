@@ -32,6 +32,9 @@ export async function POST(request: Request) {
   if (!settings.enabled) {
     return Response.json({ error: "请先在设置中完成 AI Provider 与 API Key 配置。" }, { status: 503 });
   }
+  if (settings.relayMode === "LOCAL" && settings.requiresApiKey && !settings.apiKey) {
+    return Response.json({ error: "本机直连模式下 Agent 暂不支持浏览器直发，请切回服务器模式后使用 Agent。" }, { status: 503 });
+  }
 
   const agent = createCareerAgent(settings, parsed.data.locale);
   let messages: UIMessage[];

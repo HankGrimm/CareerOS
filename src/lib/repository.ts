@@ -383,7 +383,7 @@ export async function getAppData(transaction?: Prisma.TransactionClient) {
     interviewPreparations: interviewPreparations.map(toInterviewPreparationRecord),
     settings: settings
       ? {
-          ai: redactAiSettings(toStoredAiSettings(settings)),
+          ai: { ...redactAiSettings(toStoredAiSettings(settings)), relayUserId: userId },
           updatedAt: settings.updatedAt.toISOString(),
         }
       : null,
@@ -397,7 +397,7 @@ export async function getAiSettingsPayload() {
   if (!settings) throw new Error("Settings seed failed.");
 
   return {
-    settings: redactAiSettings(toStoredAiSettings(settings)),
+    settings: { ...redactAiSettings(toStoredAiSettings(settings)), relayUserId: userId },
     registry: AI_SETTINGS_REGISTRY,
   };
 }
@@ -418,7 +418,8 @@ export async function updateAiSettings(input: AiSettingsInput) {
       existing.aiTopP === patch.aiTopP &&
       existing.aiMaxOutputTokens === patch.aiMaxOutputTokens &&
       existing.aiThinking === patch.aiThinking &&
-      existing.aiExtraBody === patch.aiExtraBody,
+      existing.aiExtraBody === patch.aiExtraBody &&
+      existing.aiRelayMode === patch.aiRelayMode,
   );
 
   const settings = existing
@@ -433,7 +434,7 @@ export async function updateAiSettings(input: AiSettingsInput) {
     : await prisma.settings.create({ data: { userId, ...patch } });
 
   return {
-    settings: redactAiSettings(toStoredAiSettings(settings)),
+    settings: { ...redactAiSettings(toStoredAiSettings(settings)), relayUserId: userId },
     registry: AI_SETTINGS_REGISTRY,
   };
 }
@@ -1237,6 +1238,7 @@ function toStoredAiSettings(settings: {
   aiMaxOutputTokens: number;
   aiThinking: string;
   aiExtraBody: string;
+  aiRelayMode?: string | null;
   aiLastTestedAt: Date | null;
   aiLastTestStatus: string;
 }) {
@@ -1251,6 +1253,7 @@ function toStoredAiSettings(settings: {
     aiMaxOutputTokens: settings.aiMaxOutputTokens,
     aiThinking: settings.aiThinking,
     aiExtraBody: settings.aiExtraBody,
+    aiRelayMode: settings.aiRelayMode,
     aiLastTestedAt: settings.aiLastTestedAt,
     aiLastTestStatus: settings.aiLastTestStatus,
   };
