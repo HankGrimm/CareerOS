@@ -36,11 +36,32 @@ describe("local relay client", () => {
     expect(body.thinking).toEqual({ type: "disabled" });
   });
 
-  it("explains CORS / intranet reachability failures instead of silently failing", async () => {
+  it("retries without a CORS preflight when Authorization POST is blocked", async () => {
+    const fetchMock = vi.fn()
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce(new Response(
+        JSON.stringify({ choices: [{ message: { content: '{"ok":true}' } }] }),
+        { status: 200 },
+      ));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const outcome = await callLocalUpstream(task, "sk-local-key");
+    expect(outcome).toEqual({ ok: true, text: '{"ok":true}' });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(url).toContain("https://oneapi-comate.baidu-int.com/v1/chat/completions?key=");
+    expect((init.headers as Record<string, string>)["Content-Type"]).toBe("text/plain");
+    expect((init.headers as Record<string, string>).Authorization).toBeUndefined();
+  });
+
+  it("explains why protocol detection can succeed while chat POST fails", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
     const outcome = await callLocalUpstream(task, "sk-local-key");
     expect(outcome.ok).toBe(false);
-    if (!outcome.ok) expect(outcome.error).toContain("CORS");
+    if (!outcome.ok) {
+      expect(outcome.error).toContain("GET /v1/models");
+      expect(outcome.error).toContain("Private Network Access");
+    }
   });
 
   it("refuses to call upstream without a local key", async () => {

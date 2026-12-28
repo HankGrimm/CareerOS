@@ -92,17 +92,30 @@ export async function callLocalUpstream(task: RelayTaskSpec, apiKey: string): Pr
     ...task.extraBody,
   };
 
+  const timeoutMs = Math.max(1_000, task.timeoutMs - 2_000);
+  const payload = JSON.stringify(body);
+
   try {
-    const response = await fetch(url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify(body),
-      redirect: "manual",
-      signal: AbortSignal.timeout(Math.max(1_000, task.timeoutMs - 2_000)),
-    });
+    let response: Response;
+    try {
+      response = await postChatCompletions(url, {
+        apiKey,
+        payload,
+        timeoutMs,
+        simple: false,
+      });
+    } catch (error) {
+      if (!isBrowserNetworkBlock(error)) throw error;
+      // GET /v1/models can succeed as a simple request while POST + Authorization is
+      // preflighted and blocked by Chrome Private Network Access. Retry without
+      // custom headers so the browser treats it like the protocol probe.
+      response = await postChatCompletions(url, {
+        apiKey,
+        payload,
+        timeoutMs,
+        simple: true,
+      });
+    }
 
     if (response.status >= 300 && response.status < 400) {
       const location = response.headers.get("location") ?? "";
@@ -134,11 +147,45 @@ export async function callLocalUpstream(task: RelayTaskSpec, apiKey: string): Pr
     if (error instanceof DOMException && error.name === "TimeoutError") {
       return { ok: false, error: "本机 AI 请求超时，请稍后重试或换一个更快的模型。" };
     }
-    return {
-      ok: false,
-      error: "无法连接上游。请确认当前网络可达该地址，且服务商允许浏览器直连（CORS）；若这是仅内网可达的模型，请确认你正在内网环境。",
-    };
+    return { ok: false, error: localChatBlockedMessage(task.baseUrl) };
   }
+}
+
+function postChatCompletions(url: string, input: {
+  apiKey: string;
+  payload: string;
+  timeoutMs: number;
+  simple: boolean;
+}) {
+  const target = input.simple ? `${url}?key=${encodeURIComponent(input.apiKey)}` : url;
+  return fetch(target, {
+    method: "POST",
+    headers: input.simple
+      ? { "Content-Type": "text/plain" }
+      : {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${input.apiKey}`,
+        },
+    body: input.payload,
+    redirect: "manual",
+    signal: AbortSignal.timeout(input.timeoutMs),
+  });
+}
+
+function isBrowserNetworkBlock(error: unknown) {
+  if (error instanceof DOMException && error.name === "TimeoutError") return false;
+  return error instanceof TypeError || (error instanceof DOMException && error.name === "NetworkError");
+}
+
+export function localChatBlockedMessage(baseUrl: string) {
+  const intranet = /(?:^|\.)(?:int|intranet|internal)(?:\.|$)/i.test(baseUrl);
+  return [
+    "检测协议能列出模型，是因为浏览器只发了不带密钥的 GET /v1/models。",
+    "测试连接要发带密钥的 POST /chat/completions，Chrome 会先做跨域预检；从公网页面访问内网网关时，这项预检常被 Private Network Access 拦截。",
+    intranet
+      ? "已自动用不触发预检的方式重试仍失败。请在内网打开 CareerOS，或把页面部署到与网关同一内网域名下。"
+      : "请确认上游允许浏览器跨域 POST（CORS 预检需允许 Authorization 与 Content-Type）。",
+  ].join("");
 }
 
 function extractUpstreamError(parsed: unknown): string {
