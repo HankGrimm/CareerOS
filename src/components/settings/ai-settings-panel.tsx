@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { KeyRound, PlugZap, Trash2 } from "lucide-react";
+import { KeyRound, PlugZap, Radar, RefreshCw, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import {
@@ -13,6 +13,14 @@ import {
   providerRequiresApiKey,
 } from "@/lib/ai/provider-registry";
 import { AI_THINKING_MODES, type AiRelayMode, type AiThinkingMode, type RedactedAiSettings } from "@/lib/ai/settings";
+import {
+  detectGatewayProtocol,
+  fetchGatewayModels,
+  GATEWAY_PROTOCOLS,
+  gatewayProtocolLabel,
+  isSupportedGatewayProtocol,
+  type GatewayProtocol,
+} from "@/lib/ai/gateway-probe";
 import { callLocalUpstream, clearLocalAiKey, normalizeLocalBaseUrl, previewLocalAiKey, readLocalAiKey, saveLocalAiKey } from "@/lib/ai/local-relay-client";
 import type { RelayTaskSpec } from "@/lib/ai/relay-types";
 import { Button } from "@/components/ui/button";
@@ -116,6 +124,10 @@ export function AiSettingsPanel({
   const [customModel, setCustomModel] = useState(!initialProvider.models.includes(initialModel));
   const [isSaving, setIsSaving] = useState(false);
   const [isTesting, setIsTesting] = useState(false);
+  const [protocol, setProtocol] = useState<GatewayProtocol>("openai-chat");
+  const [remoteModels, setRemoteModels] = useState<string[]>([]);
+  const [isProbing, setIsProbing] = useState(false);
+  const [isFetchingModels, setIsFetchingModels] = useState(false);
 
   const groupedProviders = useMemo(
     () =>
@@ -127,7 +139,11 @@ export function AiSettingsPanel({
   );
   const requiresKey = providerRequiresApiKey(providerId);
   const canEditBaseUrl = Boolean(provider.baseUrlEditable);
-  const selectedModelValue = customModel ? CUSTOM_MODEL_VALUE : model;
+  const listedModels = useMemo(
+    () => [...new Set([...remoteModels, ...provider.models])],
+    [provider.models, remoteModels],
+  );
+  const selectedModelValue = customModel || !listedModels.includes(model) ? CUSTOM_MODEL_VALUE : model;
   const apiKeyStatus = relayMode === "LOCAL"
     ? (localKeyPreview ? `本机已保存（${localKeyPreview}）` : "本机未保存 Key")
     : (saved.hasApiKey ? t("savedKey") : t("missingKey"));
@@ -164,8 +180,23 @@ export function AiSettingsPanel({
     setExtraBody(prettyExtraBody(nextSettings.aiExtraBody));
     setRelayMode(nextSettings.aiRelayMode ?? "SERVER");
     setLocalKeyPreview(previewLocalAiKey(nextSettings.relayUserId ?? relayUserId));
-    setCustomModel(!nextProvider.models.includes(nextSettings.aiModel));
+    setCustomModel(!nextProvider.models.includes(nextSettings.aiModel) && !remoteModels.includes(nextSettings.aiModel));
     onSettingsChange(nextSettings);
+  }
+
+  function currentLocalKey() {
+    return apiKey.trim() || readLocalAiKey(relayUserId);
+  }
+
+  function applyFetchedModels(models: string[], source: string) {
+    setRemoteModels(models);
+    if (models.includes(model)) {
+      setCustomModel(false);
+    } else if (!customModel && models[0]) {
+      setModel(models[0]);
+      setCustomModel(false);
+    }
+    setStatus(`${source}：已获取 ${models.length} 个模型。CareerOS 当前按 OpenAI 兼容 /chat/completions 发请求。`);
   }
 
   function handleProviderChange(nextProviderId: string) {
@@ -233,6 +264,83 @@ export function AiSettingsPanel({
     } finally {
       setIsSaving(false);
     }
+  }
+
+  async function handleDetectProtocol() {
+    setIsProbing(true);
+    setStatus("正在检测协议…");
+    try {
+      const result = relayMode === "LOCAL"
+        ? await detectGatewayProtocol({ baseUrl, apiKey: currentLocalKey() })
+        : await postDetectProtocol();
+      setProtocol(result.protocol);
+      if (result.models.length) applyFetchedModels(result.models, "检测协议");
+      setStatus(result.detail);
+      onStatus(result.detail);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "检测协议失败。";
+      setStatus(message);
+      onStatus(message);
+    } finally {
+      setIsProbing(false);
+    }
+  }
+
+  async function handleFetchModels() {
+    setIsFetchingModels(true);
+    setStatus("正在拉取模型列表…");
+    try {
+      if (relayMode === "LOCAL" && !currentLocalKey()) {
+        throw new Error("请先填写本机 API Key，再拉取模型。");
+      }
+      const listed = relayMode === "LOCAL"
+        ? await fetchGatewayModels({ baseUrl, apiKey: currentLocalKey() })
+        : await postFetchModels();
+      setProtocol("openai-chat");
+      applyFetchedModels(listed.models, "拉取模型");
+      onStatus(`已从 ${listed.sourceUrl} 获取 ${listed.models.length} 个模型。`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "拉取模型失败。";
+      setStatus(message);
+      onStatus(message);
+    } finally {
+      setIsFetchingModels(false);
+    }
+  }
+
+  async function postDetectProtocol() {
+    const payload = await postGatewayJson({ action: "detect", baseUrl });
+    return {
+      protocol: (payload.protocol ?? "openai-chat") as GatewayProtocol,
+      supported: true,
+      detail: payload.detail ?? "",
+      models: payload.models ?? [],
+      modelsUrl: payload.modelsUrl ?? payload.sourceUrl ?? "",
+      chatUrl: "",
+    };
+  }
+
+  async function postFetchModels() {
+    const payload = await postGatewayJson({ action: "models", baseUrl });
+    return { models: payload.models ?? [], sourceUrl: payload.sourceUrl ?? payload.modelsUrl ?? baseUrl, status: 200 };
+  }
+
+  async function postGatewayJson(body: { action: "detect" | "models"; baseUrl: string }) {
+    const response = await fetch("/api/settings/ai/models", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const payload = (await response.json()) as {
+      message?: string;
+      protocol?: GatewayProtocol;
+      detail?: string;
+      models?: string[];
+      sourceUrl?: string;
+      modelsUrl?: string;
+    };
+    if (!response.ok) throw new Error(payload.message || "网关探测失败。");
+    return payload;
   }
 
   async function handleTest() {
@@ -399,7 +507,7 @@ export function AiSettingsPanel({
                     className="max-h-80"
                   >
                     <SelectItem value={CUSTOM_MODEL_VALUE}>{t("customModel")}</SelectItem>
-                    {provider.models.map((item) => (
+                    {listedModels.map((item) => (
                       <SelectItem key={item} value={item}>
                         {item}
                       </SelectItem>
@@ -420,20 +528,55 @@ export function AiSettingsPanel({
             </div>
 
             <div className="grid gap-4 lg:grid-cols-2">
-              <Field
-                label="Base URL"
-                htmlFor="ai-base-url"
-                hint={relayMode === "LOCAL" ? "OpenAI-compatible 网关请填到 /v1（例如 https://oneapi-comate.baidu-int.com/v1）；只写域名会自动补 /v1。" : undefined}
-              >
-                <Input
-                  id="ai-base-url"
-                  value={baseUrl}
-                  onChange={(event) => setBaseUrl(event.target.value)}
-                  disabled={!canEditBaseUrl}
-                  placeholder="https://api.example.com/v1"
-                  required
-                />
-              </Field>
+              <div className="space-y-3">
+                <Field
+                  label="协议"
+                  htmlFor="ai-protocol"
+                  hint={isSupportedGatewayProtocol(protocol)
+                    ? "CareerOS 当前只按 OpenAI 兼容发请求。OneAPI / New API / LiteLLM 请选这一项。"
+                    : `${gatewayProtocolLabel(protocol)} 目前只能标记，不会用来发请求。请改回 OpenAI 兼容，或把上游切成 OpenAI 兼容接口。`}
+                >
+                  <Select value={protocol} onValueChange={(value) => value && setProtocol(value as GatewayProtocol)}>
+                    <SelectTrigger id="ai-protocol" className="w-full">
+                      <SelectValue placeholder="选择协议" />
+                    </SelectTrigger>
+                    <SelectContent side="bottom" align="start" alignItemWithTrigger={false}>
+                      {GATEWAY_PROTOCOLS.map((item) => (
+                        <SelectItem key={item.id} value={item.id}>
+                          {item.label}
+                          {item.id === "openai-chat" ? "（可用）" : "（暂不发请求）"}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+                <Field
+                  label="Base URL"
+                  htmlFor="ai-base-url"
+                  hint={relayMode === "LOCAL" ? "OpenAI 兼容网关请填到 /v1（例如 https://oneapi-comate.baidu-int.com/v1）；只写域名会自动补 /v1。" : undefined}
+                >
+                  <Input
+                    id="ai-base-url"
+                    value={baseUrl}
+                    onChange={(event) => setBaseUrl(event.target.value)}
+                    disabled={!canEditBaseUrl}
+                    placeholder="https://api.example.com/v1"
+                    required
+                  />
+                </Field>
+                {canEditBaseUrl ? (
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="button" variant="outline" size="sm" onClick={() => void handleDetectProtocol()} disabled={isProbing || isFetchingModels || isTesting}>
+                      <Radar className="h-4 w-4" />
+                      {isProbing ? "检测中…" : "检测协议"}
+                    </Button>
+                    <Button type="button" variant="outline" size="sm" onClick={() => void handleFetchModels()} disabled={isProbing || isFetchingModels || isTesting}>
+                      <RefreshCw className={`h-4 w-4 ${isFetchingModels ? "animate-spin" : ""}`} />
+                      {isFetchingModels ? "拉取中…" : "拉取模型"}
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
 
               <Field
                 label={relayMode === "LOCAL" ? "本机 API Key（只存浏览器）" : (requiresKey ? t("apiKey") : t("apiKeyOptional"))}
