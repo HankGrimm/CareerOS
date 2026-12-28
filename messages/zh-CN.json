@@ -32,7 +32,12 @@
         "company_asc": "公司名称：按拼音"
       },
       "title": "校招信息库",
-      "subtitle": "找公司、看招聘方向，快速找到值得进一步了解的机会。",
+      "subtitle": "找公司、看招聘方向，快速找到值得进一步了解的机会。截止日期超过 15 天的岗位会自动移出。",
+      "catalogUpdated": "数据更新于 {date}",
+      "syncNow": "同步土豆投递表",
+      "syncing": "正在同步校招信息…",
+      "syncDone": "校招信息已更新。",
+      "syncFailed": "校招信息同步失败，请稍后重试。",
       "catalogCount": "{count, number} 条招聘信息",
       "searchPlaceholder": "搜索公司、岗位或专业，多个关键词用空格分隔",
       "clearSearch": "清空搜索",

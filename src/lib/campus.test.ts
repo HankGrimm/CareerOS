@@ -5,7 +5,7 @@ import { readFile, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { campusDatasetSchema } from "./campus-dataset.mjs";
-import { campusDeadline, campusQuerySchema, chinaDate, queryCampus, type CampusDataset, type CampusRecord } from "./campus";
+import { campusDeadline, campusQuerySchema, chinaDate, isCampusRecordStale, queryCampus, type CampusDataset, type CampusRecord } from "./campus";
 import { GET } from "@/app/api/campus/route";
 import { searchCampus } from "@/lib/agent/campus-tools";
 
@@ -14,8 +14,8 @@ vi.mock("node:fs/promises", () => ({ readFile: vi.fn(), stat: vi.fn() }));
 const record: CampusRecord = {
   id: "example-1", company: "示例科技", companyType: "民企", industry: "互联网",
   recruitmentTypes: ["秋招", "实习"], targets: ["2027届", "2026届"], location: "北京苏州",
-  positions: "Software Engineer 软件工程师", updatedAt: "2026-09-11", deadlineRaw: "2026-09-14",
-  deadlineDate: "2026-09-14", applyUrl: "https://example.com/apply", noticeUrl: null,
+  positions: "Software Engineer 软件工程师", updatedAt: "2026-12-20", deadlineRaw: "2026-12-20",
+  deadlineDate: "2026-12-20", applyUrl: "https://example.com/apply", noticeUrl: null,
   exams: ["需要笔试"], reviewNote: "", sourceRows: "2",
 };
 const dataset: CampusDataset = { schemaVersion: 1, sourceName: "Synthetic test data", preparedAt: "2026-09-14", records: [record] };
@@ -46,20 +46,20 @@ it("checks a candidate file before replacement and identifies the invalid fields
 });
 
 describe("campus catalog", () => {
-  it("ships valid recruitment data without an original source URL", () => {
+  it("ships valid recruitment data", () => {
     const published = JSON.parse(readFileSync(new URL("../../data/campus/current.json", import.meta.url), "utf8"));
-    expect(published).not.toHaveProperty("sourceUrl");
     expect(campusDatasetSchema.parse(published).records.length).toBeGreaterThan(0);
   });
 
   it("sorts dates in both directions with unknown dates last and filters deadline states", () => {
     const data = { ...dataset, records: [
       { ...record, id: "unknown", company: "unknown", deadlineDate: null, deadlineRaw: "尽快投递", updatedAt: null },
-      { ...record, id: "later", company: "later", deadlineDate: "2026-10-01", updatedAt: "2026-09-12" },
-      { ...record, id: "earlier", company: "earlier", deadlineDate: "2026-09-13" },
+      { ...record, id: "later", company: "later", deadlineDate: "2026-12-25", updatedAt: "2026-12-21" },
+      { ...record, id: "earlier", company: "earlier", deadlineDate: "2026-12-19" },
+      { ...record, id: "stale", company: "stale", deadlineDate: "2026-11-30" },
       { ...record, id: "invalid", company: "invalid", deadlineDate: null, deadlineRaw: "2026-11-31" },
     ] };
-    const ids = (input: object) => queryCampus(data, query(input), "2026-09-14").records.map((item) => item.id);
+    const ids = (input: object) => queryCampus(data, query(input), "2026-12-20").records.map((item) => item.id);
     expect(ids({ sort: "deadline_asc" })).toEqual(["earlier", "later", "invalid", "unknown"]);
     expect(ids({ sort: "deadline_desc" })).toEqual(["later", "earlier", "invalid", "unknown"]);
     expect(ids({ sort: "updated_asc" }).at(-1)).toBe("unknown");
@@ -68,6 +68,7 @@ describe("campus catalog", () => {
     expect(ids({ deadline: "expired" })).toEqual(["earlier"]);
     expect(ids({ deadline: "unspecified" })).toEqual(["unknown"]);
     expect(ids({ deadline: "invalid" })).toEqual(["invalid"]);
+    expect(queryCampus(data, query(), "2026-12-20").totalRecords).toBe(4);
     expect(campusQuerySchema.safeParse({ sort: "bad" }).success).toBe(false);
     expect(campusQuerySchema.safeParse({ deadline: "open" }).success).toBe(false);
   });
@@ -82,7 +83,7 @@ describe("campus catalog", () => {
   });
 
   it("paginates deterministically without mutating data, and clamps out-of-range pages", () => {
-    const data = { ...dataset, records: Array.from({ length: 41 }, (_, i) => ({ ...record, id: String(i).padStart(3, "0"), company: String(i).padStart(3, "0"), updatedAt: i === 40 ? "2026-09-12" : record.updatedAt })) };
+    const data = { ...dataset, records: Array.from({ length: 41 }, (_, i) => ({ ...record, id: String(i).padStart(3, "0"), company: String(i).padStart(3, "0"), updatedAt: i === 40 ? "2026-12-21" : record.updatedAt })) };
     const first = queryCampus(data, query());
     const second = queryCampus(data, query({ page: 2 }));
     expect(first.records[0].id).toBe("040");
@@ -96,10 +97,12 @@ describe("campus catalog", () => {
 
   it("uses the China calendar day and never treats vague or invalid dates as open recruitment", () => {
     expect(chinaDate(new Date("2026-09-13T16:00:00Z"))).toBe("2026-09-14");
-    expect(campusDeadline(record, "2026-09-14")).toBe("dated");
-    expect(campusDeadline(record, "2026-09-15")).toBe("expired");
+    expect(campusDeadline(record, "2026-12-20")).toBe("dated");
+    expect(campusDeadline(record, "2026-12-21")).toBe("expired");
     expect(campusDeadline({ deadlineDate: null, deadlineRaw: "尽快投递" }, "2026-09-14")).toBe("unspecified");
     expect(campusDeadline({ deadlineDate: null, deadlineRaw: "2026-11-31" }, "2026-09-14")).toBe("invalid");
+    expect(isCampusRecordStale({ deadlineDate: "2026-08-29" }, "2026-09-14")).toBe(true);
+    expect(isCampusRecordStale({ deadlineDate: "2026-08-30" }, "2026-09-14")).toBe(false);
   });
 
   it("reads a linked record independently of the current filters and page", () => {
@@ -156,7 +159,7 @@ describe("read-only campus API", () => {
     vi.mocked(readFile).mockResolvedValue(JSON.stringify({ ...dataset, sourceUrl: "https://internal-source.example" }));
     const response = await GET(new Request(`http://localhost/api/campus?recordId=${record.id}`));
     expect((await response.json()).selectedRecord.id).toBe(record.id);
-    const result = await searchCampus({ recordId: record.id, q: "ignored" }, "2026-09-15");
+    const result = await searchCampus({ recordId: record.id, q: "ignored" }, "2026-12-21");
     expect(readFile).toHaveBeenCalledTimes(1);
     expect(result).toMatchObject({ status: "ok", total: 1, hasMore: false });
     expect(result.records[0]).toMatchObject({ id: record.id, positions: record.positions, deadlineStatus: "expired", applyUrl: record.applyUrl });

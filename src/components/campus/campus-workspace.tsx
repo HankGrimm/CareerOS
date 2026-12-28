@@ -63,6 +63,9 @@ function CampusCatalog({ initialQuery }: { initialQuery: CampusQuery }) {
   const [failure, setFailure] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
   const [selection, setSelected] = useState<CampusRecord | null>();
+  const [syncing, setSyncing] = useState(false);
+  const [syncHint, setSyncHint] = useState<string | null>(null);
+  const [canSync, setCanSync] = useState(false);
   const queryString = new URLSearchParams(Object.entries(filters).map(([key, value]) => [key, String(value)])).toString();
   const requestKey = `${queryString}:${retry}`;
   const failed = failure === requestKey;
@@ -88,6 +91,20 @@ function CampusCatalog({ initialQuery }: { initialQuery: CampusQuery }) {
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [queryString, requestKey]);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch("/api/campus/sync", { signal: controller.signal, cache: "no-store" })
+      .then((result) => {
+        setCanSync(result.ok);
+        return result.ok ? result.json() : null;
+      })
+      .then((payload) => {
+        if (payload?.status?.message) setSyncHint(payload.status.message);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
+
   const changeFilter = (key: FilterKey, value: string) => setFilters((current) => ({ ...current, [key]: value, page: 1 }));
   const activeFilters = (Object.keys(emptyFilters) as FilterKey[]).filter((key) => filters[key]);
   const clearFilters = () => setFilters((current) => ({ ...current, ...emptyFilters, page: 1 }));
@@ -102,8 +119,25 @@ function CampusCatalog({ initialQuery }: { initialQuery: CampusQuery }) {
       <header className="space-y-3">
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="font-serif text-3xl font-semibold tracking-tight">{t("title")}</h1>
+          {data?.source?.preparedAt ? <p className="text-sm text-muted-foreground">{t("catalogUpdated", { date: data.source.preparedAt })}</p> : null}
+          {canSync ? <Button variant="outline" size="sm" disabled={syncing} onClick={async () => {
+            setSyncing(true);
+            setSyncHint(t("syncing"));
+            try {
+              const result = await fetch("/api/campus/sync", { method: "POST" });
+              const payload = await result.json().catch(() => ({}));
+              if (!result.ok) throw new Error(payload.error || t("syncFailed"));
+              setSyncHint(payload.status?.message || t("syncDone"));
+              setRetry((value) => value + 1);
+            } catch (error) {
+              setSyncHint(error instanceof Error ? error.message : t("syncFailed"));
+            } finally {
+              setSyncing(false);
+            }
+          }}>{syncing ? t("syncing") : t("syncNow")}</Button> : null}
         </div>
         <p className="text-sm leading-6 text-muted-foreground">{t("subtitle")}</p>
+        {syncHint ? <p role="status" className="text-sm text-muted-foreground">{syncHint}</p> : null}
         {!loading && !failed && initialQuery.recordId && !data?.selectedRecord && selection === undefined ? <p role="status" className="text-sm text-muted-foreground">{t("recordNotFound")}</p> : null}
       </header>
 

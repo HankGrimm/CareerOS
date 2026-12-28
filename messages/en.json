@@ -32,7 +32,12 @@
         "company_asc": "Company name: A–Z"
       },
       "title": "Campus recruitment",
-      "subtitle": "Find companies and explore recruitment opportunities.",
+      "subtitle": "Find companies and explore recruitment opportunities. Listings whose deadline passed more than 15 days ago are removed.",
+      "catalogUpdated": "Updated {date}",
+      "syncNow": "Sync potato spreadsheet",
+      "syncing": "Syncing campus listings…",
+      "syncDone": "Campus listings updated.",
+      "syncFailed": "Campus sync failed. Try again later.",
       "catalogCount": "{count, number} listings",
       "searchPlaceholder": "Search companies, roles or majors; separate keywords with spaces",
       "clearSearch": "Clear search",

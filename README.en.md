@@ -339,7 +339,13 @@ Yes. Any OpenAI-compatible provider can be configured by entering its Base URL, 
 
 ### 6. How do I use my own campus recruitment data?
 
-The campus library and the in-app Agent read the same JSON catalog. The maintainers update the online preview's catalog.
+The campus library and the in-app Agent read the same JSON catalog. By default it syncs from the public potato Tencent Doc. Listings whose deadline passed more than 15 days ago are removed. GiveMeOC and BOSS Zhipin are not crawled because they have no compliant public feed.
+
+Set `TENCENT_DOCS_ACCESS_TOKEN` to enable scheduled sync every `CAMPUS_SYNC_INTERVAL_HOURS` (default 6). Admins can also click “Sync potato spreadsheet” on the campus page, or run:
+
+```bash
+npm run sync:campus
+```
 
 #### Prepare and Check the File
 

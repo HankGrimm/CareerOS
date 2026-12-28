@@ -20,9 +20,17 @@ export type CampusRecord = CampusDataset["records"][number];
 export type CampusQuery = z.infer<typeof campusQuerySchema>;
 export type CampusResult = ReturnType<typeof queryCampus>;
 export const CAMPUS_PAGE_SIZE = 20;
+export const CAMPUS_EXPIRED_RETENTION_DAYS = 15;
 
 export function chinaDate(now = new Date()) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+}
+
+export function addChinaDays(date: string, days: number) {
+  const match = date.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return date;
+  const next = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + days));
+  return next.toISOString().slice(0, 10);
 }
 
 export function campusDeadline(record: Pick<CampusRecord, "deadlineDate" | "deadlineRaw">, today: string) {
@@ -30,8 +38,16 @@ export function campusDeadline(record: Pick<CampusRecord, "deadlineDate" | "dead
   return /^\d{4}[-/年]/.test(record.deadlineRaw) ? "invalid" : "unspecified";
 }
 
+export function isCampusRecordStale(record: Pick<CampusRecord, "deadlineDate">, today = chinaDate(), retentionDays = CAMPUS_EXPIRED_RETENTION_DAYS) {
+  return Boolean(record.deadlineDate && addChinaDays(record.deadlineDate, retentionDays) < today);
+}
+
+export function keepFreshCampusRecords<T extends Pick<CampusRecord, "deadlineDate">>(records: T[], today = chinaDate()) {
+  return records.filter((record) => !isCampusRecordStale(record, today));
+}
+
 export function queryCampus(dataset: CampusDataset | null, query: CampusQuery, today = chinaDate(), pageSize = CAMPUS_PAGE_SIZE) {
-  const records = dataset?.records ?? [];
+  const records = keepFreshCampusRecords(dataset?.records ?? [], today);
   const unique = (values: string[]) => [...new Set(values.filter(Boolean))].sort((a, b) => a.localeCompare(b, "zh-CN"));
   const keywords = query.q.toLocaleLowerCase().split(/\s+/).filter(Boolean);
   // ponytail: linear scans suit this small read-only catalog; use indexed storage if measured query cost grows.

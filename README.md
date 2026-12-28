@@ -338,7 +338,13 @@ OPENAI_MODEL="qwen3.8-flash"
 
 ### 6. 怎么使用自己的校招数据？
 
-校招信息库和应用内 Agent 共用一份 JSON 招聘清单。在线预览由维护者更新清单。
+校招信息库和应用内 Agent 共用一份 JSON 招聘清单。默认会从公开的土豆腾讯文档投递表同步；截止日期超过 15 天的岗位会自动移出。来个OC、BOSS 直聘没有可合规接入的公开接口，因此不会爬取。
+
+配置 `TENCENT_DOCS_ACCESS_TOKEN` 后，服务启动会按 `CAMPUS_SYNC_INTERVAL_HOURS`（默认 6 小时）自动同步。管理员也可在校招页点击「同步土豆投递表」，或运行：
+
+```bash
+npm run sync:campus
+```
 
 #### 准备并检查文件
 

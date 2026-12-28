@@ -13,6 +13,7 @@
     "desktop:check": "node --test scripts/desktop-runtime.check.mjs",
     "desktop:smoke": "node scripts/desktop-smoke.mjs",
     "check:campus": "node scripts/check-campus.mjs",
+    "sync:campus": "python scripts/fetch-potato-sheet.py data/campus/potato.raw.csv && python scripts/apply-potato-csv.py data/campus/potato.raw.csv data/campus/current.json",
     "test": "vitest run",
     "prestart": "node scripts/migrate.mjs",
     "start": "next start",
