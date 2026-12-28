@@ -293,9 +293,20 @@ export function AiSettingsPanel({
       if (relayMode === "LOCAL" && !currentLocalKey()) {
         throw new Error("请先填写本机 API Key，再拉取模型。");
       }
-      const listed = relayMode === "LOCAL"
-        ? await fetchGatewayModels({ baseUrl, apiKey: currentLocalKey() })
-        : await postFetchModels();
+      let listed: { models: string[]; sourceUrl: string };
+      if (relayMode === "LOCAL") {
+        try {
+          listed = await fetchGatewayModels({ baseUrl, apiKey: currentLocalKey() });
+        } catch (browserError) {
+          try {
+            listed = await postFetchModels();
+          } catch {
+            throw browserError;
+          }
+        }
+      } else {
+        listed = await postFetchModels();
+      }
       setProtocol("openai-chat");
       applyFetchedModels(listed.models, "拉取模型");
       onStatus(`已从 ${listed.sourceUrl} 获取 ${listed.models.length} 个模型。`);

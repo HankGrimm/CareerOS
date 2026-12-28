@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { detectGatewayProtocol, parseGatewayModels } from "./gateway-probe";
+import { browserBlockedMessage, detectGatewayProtocol, looksOpenAiCompatible, parseGatewayModels } from "./gateway-probe";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -41,5 +41,19 @@ describe("gateway probe", () => {
     expect(result.supported).toBe(true);
     expect(result.models).toEqual([]);
     expect(result.detail).toContain("有效 Key");
+  });
+
+  it("treats OneAPI intranet URLs as OpenAI-compatible even when the browser blocks the probe", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    const result = await detectGatewayProtocol({
+      baseUrl: "https://oneapi-comate.baidu-int.com/v1",
+      apiKey: "sk-test",
+    });
+    expect(looksOpenAiCompatible("https://oneapi-comate.baidu-int.com/v1")).toBe(true);
+    expect(result.protocol).toBe("openai-chat");
+    expect(result.supported).toBe(true);
+    expect(result.detail).toContain("跨域或内网拦截");
+    expect(result.detail).not.toContain("Anthropic");
+    expect(browserBlockedMessage("https://oneapi-comate.baidu-int.com/v1")).toContain("不等于协议不支持");
   });
 });

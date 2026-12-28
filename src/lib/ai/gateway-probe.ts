@@ -56,28 +56,58 @@ export function gatewayChatUrl(baseUrl: string) {
   return `${normalizeLocalBaseUrl(baseUrl)}/chat/completions`;
 }
 
+export function looksOpenAiCompatible(baseUrl: string) {
+  try {
+    const url = new URL(normalizeLocalBaseUrl(baseUrl));
+    return /(?:^|\/)v1$/i.test(url.pathname.replace(/\/+$/, ""))
+      || /oneapi|new-api|lite-?llm|openrouter|openai/i.test(url.hostname + url.pathname);
+  } catch {
+    return /\/v1(?:\/|$)/i.test(baseUrl);
+  }
+}
+
+export function browserBlockedMessage(baseUrl: string) {
+  const privateHint = /(?:^|\.)(?:int|intranet|internal|local)(?:\.|$)|(?:^|\.)(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/i.test(baseUrl);
+  return [
+    "浏览器无法完成这次探测（跨域或内网拦截）。",
+    privateHint
+      ? "CareerOS 网页在公网、模型网关在内网时，Chrome 会拦截公网站点访问内网（Private Network Access）。"
+      : "请确认当前页面允许访问该地址（CORS）。",
+    looksOpenAiCompatible(baseUrl)
+      ? "这不等于协议不支持：该地址会按 OpenAI 兼容处理。请手动填写模型 ID 后直接点「测试连接」。"
+      : "若这是 OneAPI / New API，请把 Base URL 填到 /v1，再手动填写模型 ID 后点「测试连接」。",
+  ].join(" ");
+}
+
 export async function fetchGatewayModels(input: {
   baseUrl: string;
   apiKey: string;
   timeoutMs?: number;
 }): Promise<{ models: string[]; sourceUrl: string; status: number }> {
   const sourceUrl = gatewayModelsUrl(input.baseUrl);
-  const response = await requestJson(sourceUrl, {
-    method: "GET",
-    apiKey: input.apiKey,
-    timeoutMs: input.timeoutMs ?? 12_000,
-  });
-  if (response.redirected) {
-    throw new Error(`拉取模型时被重定向（${response.status}）。请确认 Base URL 以 /v1 结尾。`);
+  try {
+    const response = await requestJson(sourceUrl, {
+      method: "GET",
+      apiKey: input.apiKey,
+      timeoutMs: input.timeoutMs ?? 12_000,
+    });
+    if (response.redirected) {
+      throw new Error(`拉取模型时被重定向（${response.status}）。请确认 Base URL 以 /v1 结尾。`);
+    }
+    if (!response.ok) {
+      throw new Error(response.error || `拉取模型失败：HTTP ${response.status}`);
+    }
+    const models = parseGatewayModels(response.json);
+    if (!models.length) {
+      throw new Error("上游返回了模型列表，但没有可用的模型 ID。");
+    }
+    return { models, sourceUrl, status: response.status };
+  } catch (error) {
+    if (error instanceof Error && (/无法连接|探测超时/.test(error.message) || error.name === "TypeError")) {
+      throw new Error(browserBlockedMessage(input.baseUrl));
+    }
+    throw error;
   }
-  if (!response.ok) {
-    throw new Error(response.error || `拉取模型失败：HTTP ${response.status}`);
-  }
-  const models = parseGatewayModels(response.json);
-  if (!models.length) {
-    throw new Error("上游返回了模型列表，但没有可用的模型 ID。");
-  }
-  return { models, sourceUrl, status: response.status };
 }
 
 export async function detectGatewayProtocol(input: {
@@ -87,38 +117,79 @@ export async function detectGatewayProtocol(input: {
   const modelsUrl = gatewayModelsUrl(input.baseUrl);
   const chatUrl = gatewayChatUrl(input.baseUrl);
 
+  // Probe without Authorization first: this is a simple GET, so it avoids a CORS preflight.
   try {
-    const listed = await fetchGatewayModels({ baseUrl: input.baseUrl, apiKey: input.apiKey, timeoutMs: 12_000 });
-    return {
-      protocol: "openai-chat",
-      supported: true,
-      detail: `已确认 OpenAI 兼容：${listed.sourceUrl} 返回 ${listed.models.length} 个模型。CareerOS 将按 /chat/completions 发请求。`,
-      models: listed.models,
-      modelsUrl,
-      chatUrl,
-    };
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "探测失败。";
-    const openaiHint = /HTTP 401|未提供令牌|incorrect api key|invalid_api_key|authentication/i.test(message);
-    if (openaiHint) {
+    const anonymous = await requestJson(modelsUrl, {
+      method: "GET",
+      apiKey: "",
+      timeoutMs: 12_000,
+    });
+    if (anonymous.redirected) {
       return {
         protocol: "openai-chat",
-        supported: true,
-        detail: `检测到 OpenAI 兼容网关（${modelsUrl} 需要有效 Key）。请核对 API Key 后再拉取模型。`,
+        supported: looksOpenAiCompatible(input.baseUrl),
+        detail: `探测被重定向（HTTP ${anonymous.status}）。请确认 Base URL 以 /v1 结尾，不要填到登录页。`,
         models: [],
         modelsUrl,
         chatUrl,
       };
     }
-    return {
-      protocol: "openai-chat",
-      supported: false,
-      detail: `${message} CareerOS 目前只支持 OpenAI 兼容（/v1/chat/completions）。OpenAI Responses / Anthropic / Gemini 原生协议还不能用来发请求；OneAPI 这类中转请选「OpenAI 兼容」。`,
-      models: [],
-      modelsUrl,
-      chatUrl,
-    };
+    if (anonymous.status === 401 || anonymous.status === 403 || isOpenAiAuthError(anonymous.error)) {
+      return {
+        protocol: "openai-chat",
+        supported: true,
+        detail: `已确认 OpenAI 兼容：${modelsUrl} 返回 ${anonymous.status}（需要有效 Key）。请点「拉取模型」或直接填写模型 ID 后测试连接。`,
+        models: [],
+        modelsUrl,
+        chatUrl,
+      };
+    }
+    if (anonymous.ok) {
+      const models = parseGatewayModels(anonymous.json);
+      return {
+        protocol: "openai-chat",
+        supported: true,
+        detail: models.length
+          ? `已确认 OpenAI 兼容：${modelsUrl} 返回 ${models.length} 个模型。CareerOS 将按 /chat/completions 发请求。`
+          : `已确认 OpenAI 兼容：${modelsUrl} 可访问。请填写 Key 后拉取模型。`,
+        models,
+        modelsUrl,
+        chatUrl,
+      };
+    }
+  } catch {
+    // Fall through to a keyed fetch, then to the URL heuristic.
   }
+
+  if (input.apiKey.trim()) {
+    try {
+      const listed = await fetchGatewayModels({ baseUrl: input.baseUrl, apiKey: input.apiKey, timeoutMs: 12_000 });
+      return {
+        protocol: "openai-chat",
+        supported: true,
+        detail: `已确认 OpenAI 兼容：${listed.sourceUrl} 返回 ${listed.models.length} 个模型。CareerOS 将按 /chat/completions 发请求。`,
+        models: listed.models,
+        modelsUrl,
+        chatUrl,
+      };
+    } catch {
+      // Browser may block credentialed requests even when an anonymous 401 would have worked.
+    }
+  }
+
+  const compatible = looksOpenAiCompatible(input.baseUrl);
+  return {
+    protocol: "openai-chat",
+    supported: compatible,
+    detail: browserBlockedMessage(input.baseUrl),
+    models: [],
+    modelsUrl,
+    chatUrl,
+  };
+}
+
+function isOpenAiAuthError(message: string) {
+  return /未提供令牌|incorrect api key|invalid_api_key|authentication|one_api_error|unauthorized/i.test(message);
 }
 
 async function requestJson(url: string, input: {
@@ -137,14 +208,14 @@ async function requestJson(url: string, input: {
         ...(input.apiKey.trim() ? { Authorization: `Bearer ${input.apiKey}` } : {}),
       },
       body: input.body ? JSON.stringify(input.body) : undefined,
-      redirect: "manual",
+      redirect: "follow",
       signal: AbortSignal.timeout(input.timeoutMs),
     });
   } catch (error) {
     if (error instanceof DOMException && error.name === "TimeoutError") {
       throw new Error("探测超时，请确认当前网络能访问该 Base URL。");
     }
-    throw new Error("无法连接上游。请确认地址可达，且服务商允许浏览器直连（CORS）。");
+    throw new Error("无法连接上游。");
   }
 
   if (response.status >= 300 && response.status < 400) {
