@@ -17,6 +17,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { ApplicationMessageKind } from "@/lib/ai/application-message";
+import { readJsonResponse } from "@/lib/read-json-response";
 import type { ResumeContent } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -68,12 +69,15 @@ export function ApplicationMessageDialog({
           locale,
         }),
       });
-      const payload = (await response.json()) as {
+      const payload = await readJsonResponse<{
         content?: string;
         message?: string;
         error?: string;
-      };
-      if (!response.ok || !payload.content) {
+      }>(response, {
+        fallback: t("failed"),
+        timeout: t("timeout"),
+      });
+      if (!payload.content) {
         throw new Error(payload.message || payload.error || t("failed"));
       }
       setMessages((current) => ({ ...current, [kind]: payload.content ?? "" }));

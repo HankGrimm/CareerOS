@@ -19,6 +19,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { ResumeDiagnosis, ResumeDiagnosisIssue } from "@/lib/ai/resume-diagnosis";
 import { isAiEditableResumeIssue } from "@/lib/ai/resume-diagnosis";
+import { readJsonResponse } from "@/lib/read-json-response";
 import type { ResumeContent } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -67,12 +68,15 @@ export function ResumeDiagnosisDialog({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ resume, locale }),
       });
-      const payload = (await response.json()) as {
+      const payload = await readJsonResponse<{
         diagnosis?: ResumeDiagnosis;
         message?: string;
         error?: string;
-      };
-      if (!response.ok || !payload.diagnosis) {
+      }>(response, {
+        fallback: t("analysisFailed"),
+        timeout: t("analysisTimeout"),
+      });
+      if (!payload.diagnosis) {
         throw new Error(payload.message || payload.error || t("analysisFailed"));
       }
       const recommendedIds = payload.diagnosis.issues

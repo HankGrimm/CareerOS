@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { parseJsonRequest } from "@/lib/api-request";
 import { optimizeResumeWithAI } from "@/lib/ai-service";
+import { normalizeAiError } from "@/lib/ai/errors";
 import {
   isAiEditableResumeIssue,
   resumeDiagnosisSchema,
@@ -36,6 +37,8 @@ const schema = z.object({
   }
 });
 
+export const maxDuration = 60;
+
 export function GET() {
   return new Response(null, { status: 204 });
 }
@@ -54,31 +57,35 @@ export async function POST(request: Request) {
     if (error instanceof Error && error.message === "找不到所选简历版本。") {
       return Response.json({ message: error.message }, { status: 404 });
     }
-    throw error;
+    return Response.json({ message: normalizeAiError(error).message }, { status: 500 });
   }
-  const optimized = await optimizeResumeWithAI({
-    resume: baseResume,
-    diagnosis: input.diagnosis,
-    selectedIssueIds: input.selectedIssueIds,
-    additionalDirection: input.additionalDirection,
-    locale: input.locale,
-  });
-  if (optimized.source !== "ai") {
-    return Response.json({ message: optimized.message }, { status: 503 });
-  }
-  const meta = optimized.meta ?? {
-    company: "",
-    title: "",
-    keywords: [],
-    summary: "",
-    changes: [],
-    versionName: "",
-  };
+  try {
+    const optimized = await optimizeResumeWithAI({
+      resume: baseResume,
+      diagnosis: input.diagnosis,
+      selectedIssueIds: input.selectedIssueIds,
+      additionalDirection: input.additionalDirection,
+      locale: input.locale,
+    });
+    if (optimized.source !== "ai") {
+      return Response.json({ message: optimized.message }, { status: 503 });
+    }
+    const meta = optimized.meta ?? {
+      company: "",
+      title: "",
+      keywords: [],
+      summary: "",
+      changes: [],
+      versionName: "",
+    };
 
-  return Response.json({
-    draft: optimized.data,
-    optimization: meta,
-    source: "ai",
-    message: optimized.message,
-  });
+    return Response.json({
+      draft: optimized.data,
+      optimization: meta,
+      source: "ai",
+      message: optimized.message,
+    });
+  } catch (error) {
+    return Response.json({ message: normalizeAiError(error).message }, { status: 500 });
+  }
 }

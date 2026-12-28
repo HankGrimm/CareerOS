@@ -44,6 +44,17 @@ describe("resume AI optimization route", () => {
     expect(response.status).toBe(503);
   });
 
+  it("returns JSON when optimization throws", async () => {
+    mocks.optimizeResumeWithAI.mockRejectedValue(new Error("socket hang up"));
+
+    const response = await POST(jsonRequest({ resumeContent: baseResume }));
+
+    expect(response.status).toBe(500);
+    await expect(response.json()).resolves.toMatchObject({
+      message: expect.stringContaining("AI 请求失败"),
+    });
+  });
+
   it("returns a review draft without creating a resume version when AI succeeds", async () => {
     const optimizedResume = {
       ...baseResume,

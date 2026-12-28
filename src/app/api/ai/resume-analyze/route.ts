@@ -2,7 +2,10 @@ import { z } from "zod";
 
 import { parseJsonRequest } from "@/lib/api-request";
 import { analyzeResumeWithAI } from "@/lib/ai-service";
+import { normalizeAiError } from "@/lib/ai/errors";
 import { resumeContentInputSchema } from "@/lib/resume-content";
+
+export const maxDuration = 60;
 
 const schema = z.object({
   resume: resumeContentInputSchema,
@@ -17,13 +20,17 @@ export async function POST(request: Request) {
   const parsed = await parseJsonRequest(request, schema);
   if (!parsed.success) return parsed.response;
 
-  const result = await analyzeResumeWithAI(parsed.data);
-  if (result.source !== "ai") {
-    return Response.json({ message: result.message }, { status: 503 });
-  }
+  try {
+    const result = await analyzeResumeWithAI(parsed.data);
+    if (result.source !== "ai") {
+      return Response.json({ message: result.message }, { status: 503 });
+    }
 
-  return Response.json({
-    diagnosis: result.data,
-    message: result.message,
-  });
+    return Response.json({
+      diagnosis: result.data,
+      message: result.message,
+    });
+  } catch (error) {
+    return Response.json({ message: normalizeAiError(error).message }, { status: 500 });
+  }
 }

@@ -98,4 +98,10 @@ describe("resume upload formats", () => {
     expect(body).toBeInstanceOf(FormData);
     expect((body as FormData).get("preferLocalFallback")).toBe("true");
   });
+
+  it("does not surface HTML gateway pages as JSON parse errors", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("<!DOCTYPE html>", { status: 524 })));
+    await expect(buildUploadedResumeDraft(new File(["王小明"], "产品运营简历.txt", { type: "text/plain" })))
+      .rejects.toThrow("简历导入超时");
+  });
 });

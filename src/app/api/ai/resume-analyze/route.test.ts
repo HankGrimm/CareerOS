@@ -74,6 +74,18 @@ describe("resume analysis route", () => {
     expect(response.status).toBe(503);
   });
 
+  it("returns JSON instead of an HTML error page when analysis throws", async () => {
+    mocks.analyzeResumeWithAI.mockRejectedValue(new Error("Settings seed failed."));
+
+    const response = await POST(jsonRequest({ resume }));
+
+    expect(response.status).toBe(500);
+    expect(response.headers.get("content-type")).toContain("application/json");
+    await expect(response.json()).resolves.toEqual({
+      message: "AI 请求失败，请检查设置页的 Provider、模型和网络连接。",
+    });
+  });
+
   it("warms the route without calling the model", async () => {
     const response = await GET();
 

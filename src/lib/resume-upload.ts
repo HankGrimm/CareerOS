@@ -1,3 +1,4 @@
+import { readJsonResponse } from "./read-json-response";
 import { isResumeContentLike, normalizeResumeContent } from "./resume-content";
 import type { ResumeContent } from "./types";
 
@@ -75,9 +76,11 @@ async function importResumeWithAI(file: File, options: ResumeUploadOptions): Pro
   formData.set("file", file);
   if (options.preferLocalFallback) formData.set("preferLocalFallback", "true");
   const response = await fetch("/api/ai/resume-import", { method: "POST", body: formData });
-  const result = (await response.json().catch(() => null)) as (UploadedResumeDraft & { error?: string }) | null;
-  if (!response.ok) throw new Error(result?.error || "简历导入失败，请稍后重试。");
-  if (!result?.content) throw new Error("简历导入失败，未返回有效结构。");
+  const result = await readJsonResponse<UploadedResumeDraft & { error?: string }>(response, {
+    fallback: "简历导入失败，请稍后重试。",
+    timeout: "简历导入超时，网关没有等到结果。请稍后重试。",
+  });
+  if (!result.content) throw new Error("简历导入失败，未返回有效结构。");
   return {
     fileName: result.fileName,
     content: result.content,

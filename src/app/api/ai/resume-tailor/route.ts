@@ -24,6 +24,8 @@ const schema = z.object({
   jd: z.string().trim().min(1).max(50_000),
 });
 
+export const maxDuration = 60;
+
 export function GET() {
   return new Response(null, { status: 204 });
 }

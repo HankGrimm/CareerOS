@@ -5,8 +5,11 @@ import {
   generateApplicationMessageWithAI,
 } from "@/lib/ai/application-message";
 import { parseJsonRequest } from "@/lib/api-request";
+import { normalizeAiError } from "@/lib/ai/errors";
 import { resumeContentInputSchema } from "@/lib/resume-content";
 import { getEffectiveAiRuntimeSettings } from "@/lib/repository";
+
+export const maxDuration = 60;
 
 const schema = z.object({
   kind: applicationMessageKindSchema,
@@ -36,7 +39,7 @@ export async function POST(request: Request) {
       source: result.source,
       message: result.message,
     });
-  } catch {
-    return Response.json({ message: "求职信生成失败，请稍后重试。" }, { status: 500 });
+  } catch (error) {
+    return Response.json({ message: normalizeAiError(error).message }, { status: 500 });
   }
 }

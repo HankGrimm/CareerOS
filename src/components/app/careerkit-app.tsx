@@ -74,6 +74,7 @@ import {
 import { hasSeenFirstUseTour, markFirstUseTourSeen } from "@/lib/first-use-tour";
 import { installSaveCloseGuard } from "@/lib/save-close-guard";
 import { useResumeStore } from "@/stores/resume-store";
+import { parseJsonBody, readErrorMessage, unexpectedHttpMessage } from "@/lib/read-json-response";
 
 type ResumeMode = "library" | "editor";
 const AGENT_ASSISTANT_VISIBILITY_KEY = "lujie-careerkit:agent-assistant-visible:v1";
@@ -1302,20 +1303,25 @@ async function postJson(url: string, body: unknown, method = "POST") {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  if (!response.ok) {
-    const payload = await response.clone().json().catch(() => null);
-    if (url === "/api/applications" && response.status === 409 && payload?.code === "APPLICATION_IN_TRASH") {
-      if (!window.confirm(`${payload.error}\n恢复会保留原来的记录，不覆盖备注和进度。`)) throw new Error("已取消恢复，原记录仍保留在回收站。");
-      const restoredResponse = await fetch("/api/trash", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "restore", kind: "application", id: payload.applicationId }) });
-      const restored = await restoredResponse.json();
-      if (!restoredResponse.ok) throw new Error(restored.error || "恢复失败，请重试。");
-      const application = restored.data.applications.find((item: ApplicationView) => item.id === payload.applicationId);
-      if (!application) throw new Error("记录已变化，请刷新后重试。");
-      return { application };
-    }
-    throw new Error(payload?.error || payload?.message || await response.text() || response.statusText || `HTTP ${response.status}`);
+  const parsed = await parseJsonBody(response);
+  if (parsed.html) {
+    throw new Error(unexpectedHttpMessage(response.status, response.statusText || `HTTP ${response.status}`, "请求超时，网关没有等到结果。请稍后重试。"));
   }
-  return response.json();
+  const payload = parsed.payload as Record<string, unknown> | null;
+  if (url === "/api/applications" && response.status === 409 && payload?.code === "APPLICATION_IN_TRASH") {
+    if (!window.confirm(`${payload.error}\n恢复会保留原来的记录，不覆盖备注和进度。`)) throw new Error("已取消恢复，原记录仍保留在回收站。");
+    const restoredResponse = await fetch("/api/trash", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "restore", kind: "application", id: payload.applicationId }) });
+    const restoredParsed = await parseJsonBody(restoredResponse);
+    const restored = restoredParsed.payload as { data?: { applications: ApplicationView[] }; error?: string } | null;
+    if (restoredParsed.html || !restoredResponse.ok) throw new Error(readErrorMessage(restored) || "恢复失败，请重试。");
+    const application = restored?.data?.applications.find((item) => item.id === payload.applicationId);
+    if (!application) throw new Error("记录已变化，请刷新后重试。");
+    return { application };
+  }
+  if (!response.ok) {
+    throw new Error(readErrorMessage(payload) || unexpectedHttpMessage(response.status, response.statusText || `HTTP ${response.status}`, "请求超时，网关没有等到结果。请稍后重试。"));
+  }
+  return payload;
 }
 
 function formatRequestError(error: unknown) {
