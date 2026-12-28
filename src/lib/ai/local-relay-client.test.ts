@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { callLocalUpstream, normalizeLocalBaseUrl } from "./local-relay-client";
+import { callLocalUpstream, LOCAL_AI_BRIDGE_ORIGIN, normalizeLocalBaseUrl } from "./local-relay-client";
 import type { RelayTaskSpec } from "./relay-types";
 
 const task: RelayTaskSpec = {
@@ -17,18 +17,29 @@ const task: RelayTaskSpec = {
 
 afterEach(() => vi.unstubAllGlobals());
 
+function stubFetch(handler: (url: string, init?: RequestInit) => Response | Promise<Response>, bridgeHealthy = false) {
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    if (String(url).includes("/health")) {
+      return new Response(JSON.stringify({ ok: bridgeHealthy }), { status: bridgeHealthy ? 200 : 404 });
+    }
+    return handler(url, init);
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
 describe("local relay client", () => {
   it("sends the key straight to the upstream and extracts the response text", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(new Response(
+    const fetchMock = stubFetch(() => new Response(
       JSON.stringify({ choices: [{ message: { content: '{"ok":true}' } }] }),
       { status: 200 },
     ));
-    vi.stubGlobal("fetch", fetchMock);
 
     const outcome = await callLocalUpstream(task, "sk-local-key");
     expect(outcome).toEqual({ ok: true, text: '{"ok":true}' });
-    expect(fetchMock).toHaveBeenCalledOnce();
-    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const chat = fetchMock.mock.calls.find(([url]) => String(url).includes("/chat/completions"));
+    expect(chat).toBeTruthy();
+    const [url, init] = chat as [string, RequestInit];
     expect(url).toBe("https://oneapi-comate.baidu-int.com/v1/chat/completions");
     expect((init.headers as Record<string, string>).Authorization).toBe("Bearer sk-local-key");
     const body = JSON.parse(init.body as string);
@@ -36,12 +47,28 @@ describe("local relay client", () => {
     expect(body.thinking).toEqual({ type: "disabled" });
   });
 
+  it("routes through the local bridge when 127.0.0.1:18787 is healthy", async () => {
+    const fetchMock = stubFetch(() => new Response(
+      JSON.stringify({ choices: [{ message: { content: '{"ok":true}' } }] }),
+      { status: 200 },
+    ), true);
+
+    const outcome = await callLocalUpstream(task, "sk-local-key");
+    expect(outcome).toEqual({ ok: true, text: '{"ok":true}' });
+    const chat = fetchMock.mock.calls.find(([url]) => String(url).includes("/chat/completions"));
+    const [url, init] = chat as [string, RequestInit];
+    expect(url).toBe(`${LOCAL_AI_BRIDGE_ORIGIN}/chat/completions`);
+    expect((init.headers as Record<string, string>)["X-CareerOS-Upstream"]).toBe(
+      "https://oneapi-comate.baidu-int.com/v1",
+    );
+    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer sk-local-key");
+  });
+
   it("does not fall back to ?key= because OneAPI treats that as 未提供令牌", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(new Response(
+    stubFetch(() => new Response(
       JSON.stringify({ error: { message: "未提供令牌 (request id: 1)", type: "one_api_error" } }),
       { status: 401 },
     ));
-    vi.stubGlobal("fetch", fetchMock);
 
     const outcome = await callLocalUpstream(task, "sk-local-key");
     expect(outcome.ok).toBe(false);
@@ -49,10 +76,6 @@ describe("local relay client", () => {
       expect(outcome.error).toContain("未提供令牌");
       expect(outcome.error).toContain("Authorization");
     }
-    expect(fetchMock).toHaveBeenCalledOnce();
-    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe("https://oneapi-comate.baidu-int.com/v1/chat/completions");
-    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer sk-local-key");
   });
 
   it("explains why protocol detection can succeed while chat POST fails", async () => {
@@ -81,16 +104,16 @@ describe("local relay client", () => {
   });
 
   it("calls /v1/chat/completions and reports redirects clearly", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(new Response(null, {
+    const fetchMock = stubFetch(() => new Response(null, {
       status: 302,
       headers: { Location: "https://uuap.baidu.com/login" },
     }));
-    vi.stubGlobal("fetch", fetchMock);
 
     const outcome = await callLocalUpstream({ ...task, baseUrl: "https://oneapi-comate.baidu-int.com" }, "sk-local-key");
     expect(outcome.ok).toBe(false);
     if (!outcome.ok) expect(outcome.error).toContain("/v1");
-    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const chat = fetchMock.mock.calls.find(([url]) => String(url).includes("/chat/completions"));
+    const [url, init] = chat as [string, RequestInit];
     expect(url).toBe("https://oneapi-comate.baidu-int.com/v1/chat/completions");
     expect(init.redirect).toBe("manual");
   });

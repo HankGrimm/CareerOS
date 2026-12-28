@@ -1,4 +1,4 @@
-import { normalizeLocalBaseUrl } from "./local-relay-client";
+import { LOCAL_AI_BRIDGE_ORIGIN, normalizeLocalBaseUrl, probeLocalAiBridge } from "./local-relay-client";
 
 export const GATEWAY_PROTOCOLS = [
   { id: "openai-chat", label: "OpenAI 兼容", hint: "/v1/chat/completions" },
@@ -200,13 +200,21 @@ async function requestJson(url: string, input: {
 }): Promise<{ ok: boolean; status: number; json: unknown; error: string; redirected: boolean }> {
   let response: Response;
   try {
-    response = await fetch(url, {
+    const viaBridge = await probeLocalAiBridge();
+    let target = url;
+    const headers: Record<string, string> = {
+      Accept: "application/json",
+      ...(input.body ? { "Content-Type": "application/json" } : {}),
+      ...(input.apiKey.trim() ? { Authorization: `Bearer ${input.apiKey}` } : {}),
+    };
+    if (viaBridge) {
+      const parsed = new URL(url);
+      target = `${LOCAL_AI_BRIDGE_ORIGIN}${parsed.pathname}${parsed.search}`;
+      headers["X-CareerOS-Upstream"] = `${parsed.origin}${parsed.pathname.replace(/\/(?:models|chat\/completions)$/, "") || ""}`.replace(/\/+$/, "") || parsed.origin;
+    }
+    response = await fetch(target, {
       method: input.method,
-      headers: {
-        Accept: "application/json",
-        ...(input.body ? { "Content-Type": "application/json" } : {}),
-        ...(input.apiKey.trim() ? { Authorization: `Bearer ${input.apiKey}` } : {}),
-      },
+      headers,
       body: input.body ? JSON.stringify(input.body) : undefined,
       redirect: "follow",
       signal: AbortSignal.timeout(input.timeoutMs),

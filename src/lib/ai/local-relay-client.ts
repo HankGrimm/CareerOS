@@ -48,6 +48,22 @@ export function previewLocalAiKey(userId: string): string {
   return `${key.slice(0, 6)}••••${key.slice(-4)}`;
 }
 
+export const LOCAL_AI_BRIDGE_ORIGIN = "http://127.0.0.1:18787";
+
+export async function probeLocalAiBridge(timeoutMs = 1_200): Promise<boolean> {
+  try {
+    const response = await fetch(`${LOCAL_AI_BRIDGE_ORIGIN}/health`, {
+      method: "GET",
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!response.ok) return false;
+    const payload = (await response.json()) as { ok?: boolean };
+    return payload.ok === true;
+  } catch {
+    return false;
+  }
+}
+
 /** OpenAI-compatible gateways usually expose /v1; normalize a bare origin so /v1 is not lost. */
 export function normalizeLocalBaseUrl(value: string): string {
   const trimmed = value.trim().replace(/\/+$/, "");
@@ -94,15 +110,18 @@ export async function callLocalUpstream(task: RelayTaskSpec, apiKey: string): Pr
 
   const timeoutMs = Math.max(1_000, task.timeoutMs - 2_000);
   const payload = JSON.stringify(body);
+  const viaBridge = await probeLocalAiBridge();
+  const requestUrl = viaBridge ? `${LOCAL_AI_BRIDGE_ORIGIN}/chat/completions` : url;
 
   try {
     // OneAPI / New API only accept Authorization (or x-api-key). Query ?key= is ignored
     // and returns 401「未提供令牌」— never use that as a CORS workaround.
-    const response = await fetch(url, {
+    const response = await fetch(requestUrl, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${apiKey}`,
+        ...(viaBridge ? { "X-CareerOS-Upstream": baseUrl } : {}),
       },
       body: payload,
       redirect: "manual",
@@ -156,7 +175,7 @@ export function localChatBlockedMessage(baseUrl: string) {
     "检测协议能列出模型，是因为浏览器只发了不带密钥的 GET /v1/models。",
     "测试连接必须带 Authorization 头 POST /chat/completions；Chrome 会先做跨域预检。",
     intranet
-      ? "从公网页面访问内网网关时，这项预检常被 Private Network Access 拦截。请用内网地址打开 CareerOS，或让网关 OPTIONS 响应带上 Access-Control-Allow-Private-Network: true。"
+      ? "从公网页面访问内网网关时，这项预检常被 Private Network Access 拦截。请在本机运行 CareerOS 的 local-ai-bridge（设置页可下载），保持窗口打开后再测；或改用内网地址打开 CareerOS。"
       : "请确认上游 OPTIONS 预检允许 Authorization 与 Content-Type。",
   ].join("");
 }
@@ -167,7 +186,7 @@ function missingTokenMessage(baseUrl: string, upstream: string) {
     "OneAPI 只认请求头 Authorization: Bearer <令牌>，不认 URL 里的 ?key=。",
     "若检测协议刚成功，说明网关可达，但这次聊天请求没带上令牌头。请确认设置里已保存本机 Key 后再测；",
     isIntranetGateway(baseUrl)
-      ? "若浏览器拦截了带密钥的预检，请改用内网地址打开 CareerOS。"
+      ? "若浏览器拦截了带密钥的预检，请启动本机桥接后再测。"
       : "请检查浏览器是否拦截了带 Authorization 的跨域请求。",
   ].join("");
 }

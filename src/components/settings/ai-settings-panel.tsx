@@ -458,7 +458,7 @@ export function AiSettingsPanel({
                 <div>
                   <p className="text-sm font-medium">本机直连（浏览器发请求）</p>
                   <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                    打开后 API Key 只保存在当前浏览器，请求由你的电脑直接发往下面的 Base URL，不经过服务器；适合只有内网能访问的模型。需要上游支持浏览器直连（CORS）。
+                    打开后 API Key 只保存在当前浏览器。公网站点访问内网网关会被 Chrome 拦截（Private Network Access）；请在本机启动桥接后再测。
                   </p>
                 </div>
                 <Switch
@@ -473,9 +473,20 @@ export function AiSettingsPanel({
                   }}
                 />
               </div>
-              <p className="text-xs text-muted-foreground">
-                当前模式：{relayMode === "LOCAL" ? "本机直连（LOCAL）" : "服务器转发（SERVER）"}
-              </p>
+              {relayMode === "LOCAL" ? (
+                <div className="rounded-md border border-dashed border-line bg-background px-3 py-2 text-xs leading-5 text-muted-foreground">
+                  <p>本机桥接（内网模型必开）：下载后在本机执行，窗口保持打开。</p>
+                  <pre className="mt-1 overflow-x-auto rounded bg-surface-low px-2 py-1 font-mono text-[11px] text-foreground">node local-ai-bridge.mjs</pre>
+                  <p className="mt-2">
+                    <a className="underline underline-offset-2" href="/local-ai-bridge.mjs" download="local-ai-bridge.mjs">
+                      下载 local-ai-bridge.mjs
+                    </a>
+                    {" · "}监听 http://127.0.0.1:18787，CareerOS 会自动改走这座桥。
+                  </p>
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground">当前模式：服务器转发（SERVER）</p>
+              )}
             </div>
 
             <div className="grid gap-4 md:grid-cols-2">

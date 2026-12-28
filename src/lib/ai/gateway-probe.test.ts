@@ -12,10 +12,15 @@ describe("gateway probe", () => {
   });
 
   it("detects OpenAI-compatible gateways from /v1/models", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(
-      JSON.stringify({ data: [{ id: "grok-4.6" }, { id: "gpt-5.6" }] }),
-      { status: 200 },
-    )));
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (String(url).includes("/health")) {
+        return new Response(JSON.stringify({ ok: false }), { status: 404 });
+      }
+      return new Response(
+        JSON.stringify({ data: [{ id: "grok-4.6" }, { id: "gpt-5.6" }] }),
+        { status: 200 },
+      );
+    }));
 
     const result = await detectGatewayProtocol({
       baseUrl: "https://oneapi-comate.baidu-int.com",
@@ -28,10 +33,15 @@ describe("gateway probe", () => {
   });
 
   it("treats 401 as OpenAI-compatible that still needs a valid key", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(
-      JSON.stringify({ error: { message: "未提供令牌", type: "one_api_error" } }),
-      { status: 401 },
-    )));
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (String(url).includes("/health")) {
+        return new Response(JSON.stringify({ ok: false }), { status: 404 });
+      }
+      return new Response(
+        JSON.stringify({ error: { message: "未提供令牌", type: "one_api_error" } }),
+        { status: 401 },
+      );
+    }));
 
     const result = await detectGatewayProtocol({
       baseUrl: "https://oneapi-comate.baidu-int.com/v1",
