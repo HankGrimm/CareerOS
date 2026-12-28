@@ -96,26 +96,18 @@ export async function callLocalUpstream(task: RelayTaskSpec, apiKey: string): Pr
   const payload = JSON.stringify(body);
 
   try {
-    let response: Response;
-    try {
-      response = await postChatCompletions(url, {
-        apiKey,
-        payload,
-        timeoutMs,
-        simple: false,
-      });
-    } catch (error) {
-      if (!isBrowserNetworkBlock(error)) throw error;
-      // GET /v1/models can succeed as a simple request while POST + Authorization is
-      // preflighted and blocked by Chrome Private Network Access. Retry without
-      // custom headers so the browser treats it like the protocol probe.
-      response = await postChatCompletions(url, {
-        apiKey,
-        payload,
-        timeoutMs,
-        simple: true,
-      });
-    }
+    // OneAPI / New API only accept Authorization (or x-api-key). Query ?key= is ignored
+    // and returns 401「未提供令牌」— never use that as a CORS workaround.
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: payload,
+      redirect: "manual",
+      signal: AbortSignal.timeout(timeoutMs),
+    });
 
     if (response.status >= 300 && response.status < 400) {
       const location = response.headers.get("location") ?? "";
@@ -135,6 +127,9 @@ export async function callLocalUpstream(task: RelayTaskSpec, apiKey: string): Pr
 
     if (!response.ok) {
       const message = extractUpstreamError(parsed) || raw.slice(0, 240) || `HTTP ${response.status}`;
+      if (response.status === 401 && /未提供令牌/.test(message)) {
+        return { ok: false, error: missingTokenMessage(task.baseUrl, message) };
+      }
       return { ok: false, error: `上游返回 ${response.status}：${message}` };
     }
 
@@ -151,40 +146,29 @@ export async function callLocalUpstream(task: RelayTaskSpec, apiKey: string): Pr
   }
 }
 
-function postChatCompletions(url: string, input: {
-  apiKey: string;
-  payload: string;
-  timeoutMs: number;
-  simple: boolean;
-}) {
-  const target = input.simple ? `${url}?key=${encodeURIComponent(input.apiKey)}` : url;
-  return fetch(target, {
-    method: "POST",
-    headers: input.simple
-      ? { "Content-Type": "text/plain" }
-      : {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${input.apiKey}`,
-        },
-    body: input.payload,
-    redirect: "manual",
-    signal: AbortSignal.timeout(input.timeoutMs),
-  });
-}
-
-function isBrowserNetworkBlock(error: unknown) {
-  if (error instanceof DOMException && error.name === "TimeoutError") return false;
-  return error instanceof TypeError || (error instanceof DOMException && error.name === "NetworkError");
+function isIntranetGateway(baseUrl: string) {
+  return /(?:^|\.)(?:int|intranet|internal)(?:\.|$)|-int\.|\.int\./i.test(baseUrl);
 }
 
 export function localChatBlockedMessage(baseUrl: string) {
-  const intranet = /(?:^|\.)(?:int|intranet|internal)(?:\.|$)/i.test(baseUrl);
+  const intranet = isIntranetGateway(baseUrl);
   return [
     "检测协议能列出模型，是因为浏览器只发了不带密钥的 GET /v1/models。",
-    "测试连接要发带密钥的 POST /chat/completions，Chrome 会先做跨域预检；从公网页面访问内网网关时，这项预检常被 Private Network Access 拦截。",
+    "测试连接必须带 Authorization 头 POST /chat/completions；Chrome 会先做跨域预检。",
     intranet
-      ? "已自动用不触发预检的方式重试仍失败。请在内网打开 CareerOS，或把页面部署到与网关同一内网域名下。"
-      : "请确认上游允许浏览器跨域 POST（CORS 预检需允许 Authorization 与 Content-Type）。",
+      ? "从公网页面访问内网网关时，这项预检常被 Private Network Access 拦截。请用内网地址打开 CareerOS，或让网关 OPTIONS 响应带上 Access-Control-Allow-Private-Network: true。"
+      : "请确认上游 OPTIONS 预检允许 Authorization 与 Content-Type。",
+  ].join("");
+}
+
+function missingTokenMessage(baseUrl: string, upstream: string) {
+  return [
+    `上游返回 401：${upstream}。`,
+    "OneAPI 只认请求头 Authorization: Bearer <令牌>，不认 URL 里的 ?key=。",
+    "若检测协议刚成功，说明网关可达，但这次聊天请求没带上令牌头。请确认设置里已保存本机 Key 后再测；",
+    isIntranetGateway(baseUrl)
+      ? "若浏览器拦截了带密钥的预检，请改用内网地址打开 CareerOS。"
+      : "请检查浏览器是否拦截了带 Authorization 的跨域请求。",
   ].join("");
 }
 

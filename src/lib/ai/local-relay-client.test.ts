@@ -36,22 +36,23 @@ describe("local relay client", () => {
     expect(body.thinking).toEqual({ type: "disabled" });
   });
 
-  it("retries without a CORS preflight when Authorization POST is blocked", async () => {
-    const fetchMock = vi.fn()
-      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
-      .mockResolvedValueOnce(new Response(
-        JSON.stringify({ choices: [{ message: { content: '{"ok":true}' } }] }),
-        { status: 200 },
-      ));
+  it("does not fall back to ?key= because OneAPI treats that as 未提供令牌", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({ error: { message: "未提供令牌 (request id: 1)", type: "one_api_error" } }),
+      { status: 401 },
+    ));
     vi.stubGlobal("fetch", fetchMock);
 
     const outcome = await callLocalUpstream(task, "sk-local-key");
-    expect(outcome).toEqual({ ok: true, text: '{"ok":true}' });
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit];
-    expect(url).toContain("https://oneapi-comate.baidu-int.com/v1/chat/completions?key=");
-    expect((init.headers as Record<string, string>)["Content-Type"]).toBe("text/plain");
-    expect((init.headers as Record<string, string>).Authorization).toBeUndefined();
+    expect(outcome.ok).toBe(false);
+    if (!outcome.ok) {
+      expect(outcome.error).toContain("未提供令牌");
+      expect(outcome.error).toContain("Authorization");
+    }
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("https://oneapi-comate.baidu-int.com/v1/chat/completions");
+    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer sk-local-key");
   });
 
   it("explains why protocol detection can succeed while chat POST fails", async () => {
