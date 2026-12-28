@@ -48,13 +48,26 @@ export function previewLocalAiKey(userId: string): string {
   return `${key.slice(0, 6)}••••${key.slice(-4)}`;
 }
 
+/** OpenAI-compatible gateways usually expose /v1; normalize a bare origin so /v1 is not lost. */
+export function normalizeLocalBaseUrl(value: string): string {
+  const trimmed = value.trim().replace(/\/+$/, "");
+  if (!trimmed) return "";
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.pathname === "" || parsed.pathname === "/") return `${trimmed}/v1`;
+  } catch {
+    // Leave invalid URLs to fail with a clear fetch error.
+  }
+  return trimmed;
+}
+
 /** Called only from the browser; the API key goes straight to the upstream, never to our server. */
 export async function callLocalUpstream(task: RelayTaskSpec, apiKey: string): Promise<RelayOutcome> {
   if (!apiKey.trim()) {
     return { ok: false, error: "请先在设置中填写本机 API Key（只保存在当前浏览器）。" };
   }
 
-  const baseUrl = task.baseUrl.replace(/\/+$/, "");
+  const baseUrl = normalizeLocalBaseUrl(task.baseUrl);
   const url = `${baseUrl}/chat/completions`;
   const userContent: unknown = task.images?.length
     ? [
@@ -87,8 +100,17 @@ export async function callLocalUpstream(task: RelayTaskSpec, apiKey: string): Pr
         Authorization: `Bearer ${apiKey}`,
       },
       body: JSON.stringify(body),
+      redirect: "manual",
       signal: AbortSignal.timeout(Math.max(1_000, task.timeoutMs - 2_000)),
     });
+
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get("location") ?? "";
+      return {
+        ok: false,
+        error: `上游返回 ${response.status} 重定向（${location.slice(0, 140)}）。通常是因为 Base URL 缺少 /v1，或被内网登录页拦截；请确认 Base URL 以 /v1 结尾。`,
+      };
+    }
 
     const raw = await response.text();
     let parsed: unknown = null;

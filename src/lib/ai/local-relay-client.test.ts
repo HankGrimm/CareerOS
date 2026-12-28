@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { callLocalUpstream } from "./local-relay-client";
+import { callLocalUpstream, normalizeLocalBaseUrl } from "./local-relay-client";
 import type { RelayTaskSpec } from "./relay-types";
 
 const task: RelayTaskSpec = {
@@ -47,5 +47,29 @@ describe("local relay client", () => {
     const outcome = await callLocalUpstream(task, "");
     expect(outcome.ok).toBe(false);
     if (!outcome.ok) expect(outcome.error).toContain("本机 API Key");
+  });
+
+  it("normalizes a bare gateway origin to /v1", () => {
+    expect(normalizeLocalBaseUrl("https://oneapi-comate.baidu-int.com")).toBe(
+      "https://oneapi-comate.baidu-int.com/v1",
+    );
+    expect(normalizeLocalBaseUrl("https://oneapi-comate.baidu-int.com/v1/")).toBe(
+      "https://oneapi-comate.baidu-int.com/v1",
+    );
+  });
+
+  it("calls /v1/chat/completions and reports redirects clearly", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, {
+      status: 302,
+      headers: { Location: "https://uuap.baidu.com/login" },
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const outcome = await callLocalUpstream({ ...task, baseUrl: "https://oneapi-comate.baidu-int.com" }, "sk-local-key");
+    expect(outcome.ok).toBe(false);
+    if (!outcome.ok) expect(outcome.error).toContain("/v1");
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("https://oneapi-comate.baidu-int.com/v1/chat/completions");
+    expect(init.redirect).toBe("manual");
   });
 });

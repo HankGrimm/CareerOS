@@ -16,6 +16,20 @@ export async function POST(request: Request) {
         return Response.json({ message: "AI 设置测试参数格式不正确。" }, { status: 400 });
       }
 
+      // LOCAL mode tests the upstream directly from the browser; the server only records the outcome.
+      if (input && typeof input === "object" && "localTestStatus" in input) {
+        const ok = (input as { localTestStatus?: unknown }).localTestStatus === "success";
+        const payload = await recordAiSettingsTest(ok ? "success" : "failed");
+        return Response.json({
+          ...payload,
+          result: {
+            source: "ai",
+            data: { ok },
+            message: ok ? "本机直连测试成功。" : "本机直连测试失败。",
+          },
+        });
+      }
+
       await updateAiSettings(input as AiSettingsInput);
     }
 

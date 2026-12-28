@@ -13,7 +13,8 @@ import {
   providerRequiresApiKey,
 } from "@/lib/ai/provider-registry";
 import { AI_THINKING_MODES, type AiRelayMode, type AiThinkingMode, type RedactedAiSettings } from "@/lib/ai/settings";
-import { clearLocalAiKey, previewLocalAiKey, saveLocalAiKey } from "@/lib/ai/local-relay-client";
+import { callLocalUpstream, clearLocalAiKey, normalizeLocalBaseUrl, previewLocalAiKey, readLocalAiKey, saveLocalAiKey } from "@/lib/ai/local-relay-client";
+import type { RelayTaskSpec } from "@/lib/ai/relay-types";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -240,6 +241,10 @@ export function AiSettingsPanel({
     try {
       if (relayMode === "LOCAL") {
         if (apiKey.trim()) saveLocalAiKey(relayUserId, apiKey);
+        const localKey = readLocalAiKey(relayUserId);
+        if (!localKey) {
+          throw new Error("请先填写本机 API Key，再测试连接（只保存在当前浏览器）。");
+        }
         const saveResponse = await fetch("/api/settings/ai", {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
@@ -250,11 +255,55 @@ export function AiSettingsPanel({
           throw new Error(getResponseMessage(savePayload, t("saveFailed")));
         }
         applyReturnedSettings(savePayload.settings);
+
+        // Test straight from the browser: no server relay polling, immediate CORS/HTTP feedback.
+        let extras: Record<string, unknown> = {};
+        try {
+          const parsed = JSON.parse(extraBody || "{}") as unknown;
+          if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+            extras = { ...(parsed as Record<string, unknown>) };
+          }
+        } catch {
+          // Invalid Extra Body is already rejected on save.
+        }
+        if (thinking !== "auto" && !("thinking" in extras)) {
+          extras.thinking = { type: thinking };
+        }
+        const testTask: RelayTaskSpec = {
+          taskId: "local-connection-test",
+          providerId,
+          model,
+          baseUrl: normalizeLocalBaseUrl(baseUrl),
+          system: "你是连接测试助手。请只返回 JSON，不要 Markdown。",
+          prompt: '返回 {"ok": true} 表示连接可用。',
+          temperature: Number(temperature),
+          extraBody: extras,
+          timeoutMs: 20_000,
+          createdAt: new Date().toISOString(),
+        };
+        const outcome = await callLocalUpstream(testTask, localKey);
+
+        const recordResponse = await fetch("/api/settings/ai/test", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ localTestStatus: outcome.ok ? "success" : "failed" }),
+        });
+        if (recordResponse.ok) {
+          const recordPayload = (await recordResponse.json()) as SettingsResponse | ErrorResponse;
+          if ("settings" in recordPayload) applyReturnedSettings(recordPayload.settings);
+        }
+
+        const message = outcome.ok
+          ? `本机直连成功：${model} 已响应（请求从你的浏览器直接发出）。`
+          : `本机直连失败：${outcome.error}`;
+        setStatus(message);
+        onStatus(message);
+        return;
       }
       const response = await fetch("/api/settings/ai/test", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: relayMode === "LOCAL" ? undefined : JSON.stringify(buildSettingsPayload(false)),
+        body: JSON.stringify(buildSettingsPayload(false)),
       });
       const payload = (await response.json()) as SettingsResponse | ErrorResponse;
       if (!response.ok) {
@@ -371,7 +420,11 @@ export function AiSettingsPanel({
             </div>
 
             <div className="grid gap-4 lg:grid-cols-2">
-              <Field label="Base URL" htmlFor="ai-base-url">
+              <Field
+                label="Base URL"
+                htmlFor="ai-base-url"
+                hint={relayMode === "LOCAL" ? "OpenAI-compatible 网关请填到 /v1（例如 https://oneapi-comate.baidu-int.com/v1）；只写域名会自动补 /v1。" : undefined}
+              >
                 <Input
                   id="ai-base-url"
                   value={baseUrl}
