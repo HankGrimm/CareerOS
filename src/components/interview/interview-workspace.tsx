@@ -6,9 +6,11 @@ import {
   ArrowRight,
   BookOpenCheck,
   BriefcaseBusiness,
+  Check,
   CheckCircle2,
   CircleAlert,
   ClipboardCheck,
+  Copy,
   Download,
   FileText,
   ListChecks,
@@ -59,6 +61,10 @@ import {
   type InterviewReport,
 } from "@/lib/interview";
 import type { InterviewPreparation, InterviewPreparationRecord } from "@/lib/interview-preparation";
+import {
+  EXTERNAL_INTERVIEWER_CHAT_DESTINATIONS,
+  buildExternalInterviewerPrompt,
+} from "@/lib/interview-external-prompt";
 import {
   exportInterviewPreparationDocx,
   printInterviewPreparation,
@@ -157,6 +163,8 @@ export function InterviewWorkspace({
   const [isWorking, setIsWorking] = useState(false);
   const [setupTask, setSetupTask] = useState<"preparation" | "questions" | null>(null);
   const [message, setMessage] = useState("");
+  const [externalCopied, setExternalCopied] = useState(false);
+  const [externalError, setExternalError] = useState("");
   const [aiSetupDialogOpen, setAiSetupDialogOpen] = useState(false);
   const [aiSetupDialogMode, setAiSetupDialogMode] = useState<"ai" | "resumeImport">("ai");
   const pendingResumeUploadRef = useRef<File | null>(null);
@@ -330,6 +338,31 @@ export function InterviewWorkspace({
     resumeUploadOpenerRef.current = null;
     localResumeImportFallbackRef.current = false;
     onOpenSettings();
+  }
+
+  async function copyExternalInterviewerPrompt() {
+    const prompt = buildExternalInterviewerPrompt({
+      mode,
+      jd: jdDraft,
+      resume: selectedResume,
+      locale,
+    });
+    try {
+      await navigator.clipboard.writeText(prompt);
+      setExternalError("");
+      setExternalCopied(true);
+      window.setTimeout(() => setExternalCopied(false), 2500);
+      return true;
+    } catch {
+      setExternalCopied(false);
+      setExternalError("复制失败，请检查浏览器剪贴板权限后重试。");
+      return false;
+    }
+  }
+
+  async function openExternalInterviewer(url: string) {
+    await copyExternalInterviewerPrompt();
+    window.open(url, "_blank", "noopener,noreferrer");
   }
 
   async function createSession(input: ReturnType<typeof createInterviewRetryInput>, loadingMessage: string) {
@@ -606,6 +639,10 @@ export function InterviewWorkspace({
           onPrepare={() => void generatePreparation()}
           onStart={() => void startInterview()}
           onMessage={setMessage}
+          externalCopied={externalCopied}
+          externalError={externalError}
+          onCopyExternal={() => void copyExternalInterviewerPrompt()}
+          onOpenExternal={(url) => void openExternalInterviewer(url)}
         />
       ) : null}
       {screen === "preparation" && activePreparation ? (
@@ -681,6 +718,10 @@ function SetupScreen(props: {
   onPrepare: () => void;
   onStart: () => void;
   onMessage: (message: string) => void;
+  externalCopied: boolean;
+  externalError: string;
+  onCopyExternal: () => void;
+  onOpenExternal: (url: string) => void;
 }) {
   const t = useTranslations("interview");
   return (
@@ -723,17 +764,44 @@ function SetupScreen(props: {
         </div>
       }
       footer={
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-xs leading-5 text-muted-foreground">{props.message || props.disabledReason || t("setup.hint")}</p>
-          <div className="flex flex-wrap justify-end gap-2">
-            <Button variant="outline" size="lg" disabled={!props.canStart} onClick={props.onPrepare} title={props.disabledReason || undefined}>
-              {props.setupTask === "preparation" ? <LoaderCircle data-icon="inline-start" className="animate-spin" /> : <BookOpenCheck data-icon="inline-start" />}
-              {props.setupTask === "preparation" ? t("setup.generatingPreparation") : t("setup.prepare")}
-            </Button>
-            <Button size="lg" disabled={!props.canStart} onClick={props.onStart} title={props.disabledReason || undefined}>
-              {props.setupTask === "questions" ? <LoaderCircle data-icon="inline-start" className="animate-spin" /> : <Sparkles data-icon="inline-start" />}
-              {props.setupTask === "questions" ? t("setup.generating") : t("setup.start")}
-            </Button>
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-xs leading-5 text-muted-foreground">{props.message || props.disabledReason || t("setup.hint")}</p>
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button variant="outline" size="lg" disabled={!props.canStart} onClick={props.onPrepare} title={props.disabledReason || undefined}>
+                {props.setupTask === "preparation" ? <LoaderCircle data-icon="inline-start" className="animate-spin" /> : <BookOpenCheck data-icon="inline-start" />}
+                {props.setupTask === "preparation" ? t("setup.generatingPreparation") : t("setup.prepare")}
+              </Button>
+              <Button size="lg" disabled={!props.canStart} onClick={props.onStart} title={props.disabledReason || undefined}>
+                {props.setupTask === "questions" ? <LoaderCircle data-icon="inline-start" className="animate-spin" /> : <Sparkles data-icon="inline-start" />}
+                {props.setupTask === "questions" ? t("setup.generating") : t("setup.start")}
+              </Button>
+            </div>
+          </div>
+          <div className="rounded-lg border border-line bg-surface-low px-4 py-3">
+            <p className="text-sm font-medium text-foreground">不在站内模拟？复制面试官提示词，去你自己的 AI 聊</p>
+            <p className="mt-1 text-xs leading-5 text-muted-foreground">
+              按当前简历、JD 和模式生成一份提示词，简历里的邮箱、电话和社交链接会被去掉。CareerOS 不参与聊天，也不扣接口额度。
+            </p>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <Button variant="secondary" size="sm" disabled={!props.canStart} onClick={props.onCopyExternal} title={props.disabledReason || undefined}>
+                {props.externalCopied ? <Check data-icon="inline-start" /> : <Copy data-icon="inline-start" />}
+                {props.externalCopied ? "已复制提示词" : "复制面试官提示词"}
+              </Button>
+              {EXTERNAL_INTERVIEWER_CHAT_DESTINATIONS.map((destination) => (
+                <Button
+                  key={destination.id}
+                  variant="outline"
+                  size="sm"
+                  disabled={!props.canStart}
+                  onClick={() => props.onOpenExternal(destination.url)}
+                  title={props.disabledReason || undefined}
+                >
+                  {destination.label}
+                </Button>
+              ))}
+            </div>
+            {props.externalError ? <p className="mt-2 text-xs text-destructive">{props.externalError}</p> : null}
           </div>
         </div>
       }
