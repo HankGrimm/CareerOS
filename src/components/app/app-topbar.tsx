@@ -126,7 +126,7 @@ export function AppTopbar({
             )}
           </HeaderIconButton>
           <a
-            href="https://github.com/Chozzc/Lujie-Careerkit"
+            href="https://github.com/HankGrimm/CareerOS"
             target="_blank"
             rel="noreferrer"
             className="grid h-8 w-8 place-items-center rounded-lg transition hover:bg-surface-low"

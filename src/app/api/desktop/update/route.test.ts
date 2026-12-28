@@ -34,7 +34,7 @@ it.skipIf(!suffix).each([
   expect(response.headers.get("Cache-Control")).toBe("no-store");
   await expect(response.json()).resolves.toEqual({
     version: "0.10.0",
-    url: "https://github.com/Chozzc/Lujie-Careerkit/releases/tag/v0.10.0",
+    url: "https://github.com/HankGrimm/CareerOS/releases/tag/v0.10.0",
   });
   expect(fetchMock).toHaveBeenCalledOnce();
 });

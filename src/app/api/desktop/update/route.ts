@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-const repository = "Chozzc/Lujie-Careerkit";
+const repository = "HankGrimm/CareerOS";
 const stableVersion = /^(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})$/;
 const platformPackages: Record<string, string[]> = {
   "win32-x64": ["x64-setup.exe"],

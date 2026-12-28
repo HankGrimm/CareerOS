@@ -239,7 +239,7 @@ function CampusCatalog({ initialQuery }: { initialQuery: CampusQuery }) {
 
       {data?.source ? <footer className="border-t border-line pt-4 text-xs leading-6 text-muted-foreground">
         <p>{t("source")}{" "}{t("referenceNote")}</p>
-        <p>{t("officialNote")}{" "}{t.rich("rightsNote", { contact: (chunks) => <a href="https://github.com/Chozzc/Lujie-Careerkit/issues" target="_blank" rel="noopener noreferrer" className="underline underline-offset-4 hover:text-foreground">{chunks}</a> })}</p>
+        <p>{t("officialNote")}{" "}{t.rich("rightsNote", { contact: (chunks) => <a href="https://github.com/HankGrimm/CareerOS/issues" target="_blank" rel="noopener noreferrer" className="underline underline-offset-4 hover:text-foreground">{chunks}</a> })}</p>
       </footer> : null}
 
       <Dialog modal={false} open={Boolean(selected)} onOpenChange={(open) => { if (!open) setSelected(null); }}>
