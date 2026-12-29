@@ -253,6 +253,7 @@ export async function analyzeResumeWithAI(input: {
       issues: [],
     },
     taskLabel: inEnglish ? "Resume analysis" : "简历诊断",
+    repairJson: (text) => text.replace(/,\s*([}\]])/g, "$1"),
   });
   return {
     ...result,

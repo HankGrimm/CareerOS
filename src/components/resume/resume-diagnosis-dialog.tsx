@@ -67,7 +67,7 @@ export function ResumeDiagnosisDialog({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ resume, locale }),
-        signal: AbortSignal.timeout(80_000),
+        signal: AbortSignal.timeout(100_000),
       });
       const payload = await readJsonResponse<{
         diagnosis?: ResumeDiagnosis;

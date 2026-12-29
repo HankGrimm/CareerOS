@@ -5,7 +5,7 @@ import { analyzeResumeWithAI } from "@/lib/ai-service";
 import { normalizeAiError } from "@/lib/ai/errors";
 import { resumeContentInputSchema } from "@/lib/resume-content";
 
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 const schema = z.object({
   resume: resumeContentInputSchema,

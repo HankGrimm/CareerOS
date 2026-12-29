@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { AuthRequiredError, getCurrentUserId } from "@/lib/auth/current-user";
 import type { RelayImage, RelayOutcome, RelayTaskSpec } from "./relay-types";
 
-export const RELAY_TIMEOUT_MS = 60_000;
+export const RELAY_TIMEOUT_MS = 90_000;
 const MAX_CONCURRENT_TASKS_PER_USER = 3;
 
 export type { RelayImage, RelayOutcome, RelayTaskSpec };

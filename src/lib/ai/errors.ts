@@ -88,10 +88,19 @@ export function normalizeAiError(error: unknown): NormalizedAiError {
     };
   }
 
+  if (text && !looksLikeInternalError(text)) {
+    return { code: "unknown", message: text.slice(0, 280) };
+  }
+
   return {
     code: "unknown",
     message: "AI 请求失败，请检查设置页的 Provider、模型和网络连接。",
   };
+}
+
+function looksLikeInternalError(text: string) {
+  return /at\s+\S+\s+\(|TypeError:|ReferenceError:|Cannot read propert|prisma|ECONNREFUSED|Settings seed failed/i.test(text)
+    || !/(本机|上游|浏览器|密钥|令牌|超时|CORS|Private Network|模型)/.test(text);
 }
 
 function errorName(error: unknown) {

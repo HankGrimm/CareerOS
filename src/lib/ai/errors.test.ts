@@ -40,4 +40,8 @@ describe("AI error normalization", () => {
     expect(result.message).toContain("AI 请求失败");
     expect(result.message).not.toContain("sk-123");
   });
+
+  it("surfaces local-relay messages instead of a generic provider hint", () => {
+    expect(normalizeAiError(new Error("本机 AI 未响应，请确认浏览器页面保持打开。")).message).toContain("本机 AI 未响应");
+  });
 });
