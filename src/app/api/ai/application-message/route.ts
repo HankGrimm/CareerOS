@@ -9,7 +9,7 @@ import { normalizeAiError } from "@/lib/ai/errors";
 import { resumeContentInputSchema } from "@/lib/resume-content";
 import { getEffectiveAiRuntimeSettings } from "@/lib/repository";
 
-export const maxDuration = 60;
+export const maxDuration = 180;
 
 const schema = z.object({
   kind: applicationMessageKindSchema,

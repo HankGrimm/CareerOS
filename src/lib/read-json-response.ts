@@ -1,7 +1,13 @@
 const GATEWAY_TIMEOUT_STATUSES = new Set([502, 504, 524]);
 
 export function isRequestTimeoutError(error: unknown) {
-  return error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
+  if (!(error instanceof Error)) return false;
+  if (error.name === "TimeoutError" || error.name === "AbortError") return true;
+  return /signal timed out|the operation was aborted|aborted due to timeout/i.test(error.message);
+}
+
+export function timeoutErrorMessage(fallback = "请求超时，模型还在生成。请保持本机桥接窗口打开后重试，或先少选几项再优化。") {
+  return fallback;
 }
 
 export function unexpectedHttpMessage(status: number, fallback: string, timeoutMessage?: string) {

@@ -44,6 +44,7 @@ describe("isRequestTimeoutError", () => {
     const timeout = new Error("signal timed out");
     timeout.name = "TimeoutError";
     expect(isRequestTimeoutError(timeout)).toBe(true);
+    expect(isRequestTimeoutError(new Error("signal timed out"))).toBe(true);
     expect(isRequestTimeoutError(new Error("简历诊断失败"))).toBe(false);
   });
 });

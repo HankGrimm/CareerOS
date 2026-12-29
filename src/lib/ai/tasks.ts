@@ -24,7 +24,7 @@ export type AiObjectTaskInput<TSchema extends z.ZodType> = {
 };
 
 /** Abort the model call before Cloudflare's ~100s 524, with room for JSON handling. */
-export const AI_TASK_TIMEOUT_MS = 75_000;
+export const AI_TASK_TIMEOUT_MS = 150_000;
 
 export function aiTaskAbortSignal(parent?: AbortSignal) {
   const timeout = AbortSignal.timeout(AI_TASK_TIMEOUT_MS);

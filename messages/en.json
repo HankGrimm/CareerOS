@@ -872,6 +872,7 @@
       },
       "optimizing": "Generating an optimized version from your choices...",
       "optimizationFailed": "Optimization failed. Try again later.",
+      "optimizationTimeout": "Optimization timed out. Keep the local bridge window open and retry, or optimize fewer selected issues.",
       "close": "Not now",
       "startAnalysis": "Start analysis",
       "reanalyze": "Analyze again",

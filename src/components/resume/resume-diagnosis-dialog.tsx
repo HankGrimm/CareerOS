@@ -67,7 +67,7 @@ export function ResumeDiagnosisDialog({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ resume, locale }),
-        signal: AbortSignal.timeout(100_000),
+        signal: AbortSignal.timeout(180_000),
       });
       const payload = await readJsonResponse<{
         diagnosis?: ResumeDiagnosis;
@@ -111,7 +111,7 @@ export function ResumeDiagnosisDialog({
       });
       onOpenChange(false);
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : t("optimizationFailed"));
+      setStatus(isRequestTimeoutError(error) ? t("optimizationTimeout") : error instanceof Error ? error.message : t("optimizationFailed"));
       setIsOptimizing(false);
     }
   }

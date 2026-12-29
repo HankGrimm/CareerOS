@@ -1304,7 +1304,7 @@ async function postJson(url: string, body: unknown, method = "POST") {
     method,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
-    ...(url.startsWith("/api/ai/") ? { signal: AbortSignal.timeout(80_000) } : {}),
+    ...(url.startsWith("/api/ai/") ? { signal: AbortSignal.timeout(180_000) } : {}),
   });
   const parsed = await parseJsonBody(response);
   if (parsed.html) {

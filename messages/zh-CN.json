@@ -880,6 +880,7 @@
       },
       "optimizing": "正在按你的选择生成优化版本...",
       "optimizationFailed": "优化失败，请稍后重试。",
+      "optimizationTimeout": "优化超时。请保持本机桥接窗口打开后重试，或先少选几项再优化。",
       "close": "暂不优化",
       "startAnalysis": "开始分析",
       "reanalyze": "重新分析",
