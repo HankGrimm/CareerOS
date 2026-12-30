@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { createAiModel, getAiCallSettings } from "./client";
 import { normalizeAiError } from "./errors";
+import { getAiJobContext } from "./job-context";
 import { createRelayTask } from "./relay-store";
 import type { RelayImage } from "./relay-types";
 import type { EffectiveAiSettings } from "./settings";
@@ -27,7 +28,7 @@ export type AiObjectTaskInput<TSchema extends z.ZodType> = {
 export const AI_TASK_TIMEOUT_MS = 150_000;
 
 export function aiTaskAbortSignal(parent?: AbortSignal) {
-  const timeout = AbortSignal.timeout(AI_TASK_TIMEOUT_MS);
+  const timeout = AbortSignal.timeout(getAiJobContext()?.timeoutMs ?? AI_TASK_TIMEOUT_MS);
   return parent ? AbortSignal.any([parent, timeout]) : timeout;
 }
 
@@ -195,7 +196,7 @@ async function defaultGenerateObject<TSchema extends z.ZodType>(input: {
     ...(input.topP === undefined ? {} : { topP: input.topP }),
     ...(input.maxOutputTokens === undefined ? {} : { maxOutputTokens: input.maxOutputTokens }),
     maxRetries: 0,
-    abortSignal: input.abortSignal ?? AbortSignal.timeout(AI_TASK_TIMEOUT_MS),
+    abortSignal: input.abortSignal ?? aiTaskAbortSignal(),
   });
 
   return { object: parseObjectText(result.text, input.schema, input.repairJson) };

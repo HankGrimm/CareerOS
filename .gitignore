@@ -90,3 +90,6 @@ PRODUCT.md
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# workbuddy workspace notes (not project code)
+/.workbuddy/

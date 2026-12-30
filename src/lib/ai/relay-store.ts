@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { AuthRequiredError, getCurrentUserId } from "@/lib/auth/current-user";
+import { getAiJobContext } from "./job-context";
 import type { RelayImage, RelayOutcome, RelayTaskSpec } from "./relay-types";
 
 export const RELAY_TIMEOUT_MS = 150_000;
@@ -23,11 +24,16 @@ type RelayStoreGlobal = {
 const store = ((globalThis as RelayStoreGlobal).__careerOsRelayTasks ??= new Map<string, StoredTask>());
 
 export async function createRelayTask(
-  input: Omit<RelayTaskSpec, "taskId" | "timeoutMs" | "createdAt">,
+  input: Omit<RelayTaskSpec, "taskId" | "timeoutMs" | "createdAt"> & {
+    /** Set by background job runners, which have no request scope to read headers from. */
+    userId?: string;
+    timeoutMs?: number;
+  },
 ): Promise<{ taskId: string; promise: Promise<RelayOutcome> }> {
-  const userId = await getCurrentUserId();
+  const userId = input.userId ?? (await getCurrentUserId());
   if (!userId) throw new AuthRequiredError();
 
+  const timeoutMs = input.timeoutMs ?? getAiJobContext()?.timeoutMs ?? RELAY_TIMEOUT_MS;
   const active = [...store.values()].filter((task) => task.userId === userId);
   if (active.length >= MAX_CONCURRENT_TASKS_PER_USER) {
     throw new Error("本机 AI 并发任务过多，请稍后再试。");
@@ -42,15 +48,16 @@ export async function createRelayTask(
   const timer = setTimeout(() => {
     if (!store.delete(taskId)) return;
     resolve({ ok: false, error: "本机 AI 未响应，请确认浏览器页面保持打开、已配置本机密钥且内网可达。" });
-  }, RELAY_TIMEOUT_MS);
+  }, timeoutMs);
   timer.unref?.();
 
+  const { userId: _owner, timeoutMs: _timeout, ...spec } = input;
   store.set(taskId, {
-    ...input,
+    ...spec,
     taskId,
     userId,
     status: "PENDING",
-    timeoutMs: RELAY_TIMEOUT_MS,
+    timeoutMs,
     createdAt: new Date().toISOString(),
     resolve,
     timer,

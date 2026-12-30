@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import Image from "next/image";
-import { Bell, CircleHelp, LogOut, X } from "lucide-react";
+import { Bell, CircleHelp, Loader2, LogOut, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { HeaderIconButton, HeaderMenuPanel, type HeaderMenuKey } from "@/components/app/header-menu";
@@ -11,6 +11,7 @@ import { navItems } from "@/components/app/navigation";
 import type { ApplicationView, JobView } from "@/components/app/types";
 import { buildDashboardSummary } from "@/lib/dashboard";
 import type { NavKey } from "@/lib/navigation";
+import type { AiReviewSummary, AiTaskState } from "@/stores/ai-task-store";
 import { cn } from "@/lib/utils";
 
 function AccountLogout() {
@@ -57,6 +58,9 @@ export function AppTopbar({
   dashboard,
   resumeVersionCount,
   provider,
+  aiTask,
+  reviews,
+  onOpenReview,
   onNavigate,
   onStartTour,
 }: {
@@ -68,11 +72,17 @@ export function AppTopbar({
   dashboard: ReturnType<typeof buildDashboardSummary>;
   resumeVersionCount: number;
   provider: string;
+  aiTask: AiTaskState | null;
+  reviews: AiReviewSummary[];
+  onOpenReview: () => void;
   onNavigate: (key: NavKey) => void;
   onStartTour: () => void;
 }) {
   const t = useTranslations("app");
   const [update, setUpdate] = useState<{ version: string; url: string } | null>(null);
+  const aiRunning = aiTask?.status === "PENDING" || aiTask?.status === "RUNNING";
+  const aiDone = aiTask?.status === "SUCCEEDED";
+  const hasAiAlert = Boolean(aiRunning || aiDone || aiTask?.status === "FAILED");
 
   useEffect(() => {
     if (!window.__TAURI__) return;
@@ -120,9 +130,14 @@ export function AppTopbar({
             active={headerMenu === "notifications"}
             onClick={() => setHeaderMenu((current) => (current === "notifications" ? null : "notifications"))}
           >
-            <Bell className="h-5 w-5" />
-            {followUpReminders.length > 0 && (
-              <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-red-600" />
+            {aiRunning ? <Loader2 className="h-5 w-5 animate-spin" /> : <Bell className="h-5 w-5" />}
+            {(followUpReminders.length > 0 || hasAiAlert) && (
+              <span
+                className={cn(
+                  "absolute right-1 top-1 h-1.5 w-1.5 rounded-full",
+                  aiDone ? "bg-emerald-600" : aiTask?.status === "FAILED" ? "bg-amber-600" : "bg-red-600",
+                )}
+              />
             )}
           </HeaderIconButton>
           <a
@@ -156,6 +171,12 @@ export function AppTopbar({
               dashboard={dashboard}
               resumeVersionCount={resumeVersionCount}
               provider={provider}
+              aiTask={aiTask}
+              reviews={reviews}
+              onOpenReview={() => {
+                setHeaderMenu(null);
+                onOpenReview();
+              }}
               onNavigate={(key) => {
                 onNavigate(key);
                 setHeaderMenu(null);

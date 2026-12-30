@@ -48,6 +48,9 @@ import { AppTopbar } from "@/components/app/app-topbar";
 import { FirstUseTour } from "@/components/app/first-use-tour";
 import { AgentAssistant } from "@/components/agent/agent-assistant";
 import { RelayWorker } from "@/components/ai/relay-worker";
+import { AiTaskWatcher, refreshAiReviews } from "@/components/ai/ai-task-watcher";
+import { runAiJob } from "@/lib/ai/job-client";
+import { useAiTaskStore } from "@/stores/ai-task-store";
 import type { HeaderMenuKey } from "@/components/app/header-menu";
 import { navItems } from "@/components/app/navigation";
 import {
@@ -289,6 +292,14 @@ export function CareerKitApp({
     }
   }, [active]);
 
+  const aiTask = useAiTaskStore((state) => state.task);
+  const aiReviews = useAiTaskStore((state) => state.reviews);
+  const requestOpenReview = useAiTaskStore((state) => state.requestOpenReview);
+
+  useEffect(() => {
+    void refreshAiReviews();
+  }, []);
+
   const navigateTo = useCallback(function navigate(key: NavKey) {
     const editor = useResumeStore.getState();
     if (editor.isDirty || editor.isSaving) {
@@ -314,6 +325,12 @@ export function CareerKitApp({
       window.history.pushState(null, "", nextPath);
     }
   }, []);
+
+  const openFinishedReview = useCallback(() => {
+    navigateTo("resume");
+    // The workspace mounts on the next render; let it subscribe to the request first.
+    window.setTimeout(() => requestOpenReview(), 0);
+  }, [navigateTo, requestOpenReview]);
 
   const libraryData = useMemo(() => ({
     versions,
@@ -720,7 +737,14 @@ export function CareerKitApp({
   async function runResumeOptimization(input: ResumeOptimizationRequest): Promise<ResumeOptimizationResponse> {
     if (!isAiReady(aiSettings)) throw new Error(aiReadinessMessage(aiSettings));
 
-    const result = (await postJson("/api/ai/resume-optimize", input)) as {
+    const result = await runAiJob({
+      kind: "resume-optimize",
+      resume: input.resumeContent,
+      diagnosis: input.diagnosis,
+      selectedIssueIds: input.selectedIssueIds,
+      additionalDirection: input.additionalDirection,
+      locale: input.locale,
+    }) as {
       draft: ResumeContent;
       message?: string;
       optimization?: ResumeOptimizationMeta;
@@ -1004,6 +1028,7 @@ export function CareerKitApp({
   return (
     <div className="min-h-screen bg-background text-foreground">
       <RelayWorker enabled={aiSettings?.aiRelayMode === "LOCAL"} />
+      <AiTaskWatcher />
       <AppSidebar active={active} hidden={isResumeEditor} onNavigate={navigateTo} />
       <AppTopbar
         active={active}
@@ -1014,6 +1039,9 @@ export function CareerKitApp({
         dashboard={dashboard}
         resumeVersionCount={versions.length + (hasResumeContent(resume) ? 1 : 0)}
         provider={aiSettings?.aiProvider ?? "openai"}
+        aiTask={aiTask}
+        reviews={aiReviews}
+        onOpenReview={openFinishedReview}
         onNavigate={navigateTo}
         onStartTour={() => {
           setHeaderMenu(null);

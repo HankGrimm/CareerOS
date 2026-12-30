@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
 
+import { getAiJobContext } from "@/lib/ai/job-context";
 import { USER_HEADER } from "@/lib/auth/session";
 
 /**
@@ -12,8 +13,12 @@ export async function getCurrentUserId(): Promise<string | null> {
     const userId = requestHeaders.get(USER_HEADER);
     if (userId) return userId;
   } catch {
-    // Outside a request scope (unit tests / CLI scripts).
+    // Outside a request scope (unit tests / background job runners).
   }
+  // Background AI jobs outlive their HTTP request. Their owner comes from the
+  // explicit job context, never from a client-supplied header.
+  const jobContext = getAiJobContext();
+  if (jobContext?.userId) return jobContext.userId;
   // Deterministic owner for vitest so repository tests exercise the same isolation
   // path as production. Never active in production or development runtimes.
   if (process.env.NODE_ENV === "test") return "test-user";

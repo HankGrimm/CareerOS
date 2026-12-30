@@ -47,6 +47,8 @@ const userOwnedModels = new Set([
   "CareerExpression",
   "CareerExpressionFactRef",
   "ResumeFactLink",
+  "AiJob",
+  "AiReview",
 ]);
 const whereOperations = new Set([
   "findUnique", "findUniqueOrThrow", "findFirst", "findFirstOrThrow", "findMany",

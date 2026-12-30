@@ -31,6 +31,8 @@ async function claimUnownedRows(userId: string): Promise<void> {
     prisma.careerPreference.updateMany({ where, data }),
     prisma.growthEntry.updateMany({ where, data }),
     prisma.careerStoryDraft.updateMany({ where, data }),
+    prisma.aiJob.updateMany({ where, data }),
+    prisma.aiReview.updateMany({ where, data }),
   ]);
 }
 

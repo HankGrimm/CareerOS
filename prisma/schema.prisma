@@ -176,6 +176,59 @@ model InterviewPreparation {
   @@index([createdAt])
 }
 
+// ── AI 异步任务队列（SQLite 当队列，提示词/结果加密落盘）──────
+
+enum AiJobStatus {
+  PENDING
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
+model AiJob {
+  id     String      @id @default(cuid())
+  userId String?
+  /// resume-analyze | resume-optimize
+  kind   String
+  status AiJobStatus @default(PENDING)
+
+  /// AES-256-GCM encrypted JSON input (may contain resume text).
+  payload String
+  /// AES-256-GCM encrypted JSON output. Cleared once the client reads it.
+  result  String?
+  error   String      @default("")
+
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  startedAt  DateTime?
+  finishedAt DateTime?
+  expiresAt  DateTime
+
+  @@index([userId])
+  @@index([status, createdAt])
+  @@index([expiresAt])
+}
+
+// ── AI 简历评价历史（长期保留，不随任务队列清理）──────────────
+
+model AiReview {
+  id     String  @id @default(cuid())
+  userId String?
+  /// resume-analyze
+  kind   String
+
+  /// AES-256-GCM encrypted JSON diagnosis result.
+  result String
+  /// AES-256-GCM encrypted resume snapshot the review was produced from.
+  source String  @default("")
+
+  issueCount Int      @default(0)
+  createdAt  DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
+}
+
 model Settings {
   id               String    @id @default(cuid())
   userId           String?   @unique

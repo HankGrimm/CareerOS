@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { AlertTriangle, CheckCircle2, ChevronDown, RefreshCw, Sparkles } from "lucide-react";
+import { useEffect, useState } from "react";
+import { AlertTriangle, CheckCircle2, ChevronDown, History, RefreshCw, Sparkles } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
@@ -19,7 +19,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { ResumeDiagnosis, ResumeDiagnosisIssue } from "@/lib/ai/resume-diagnosis";
 import { isAiEditableResumeIssue } from "@/lib/ai/resume-diagnosis";
-import { isRequestTimeoutError, readJsonResponse } from "@/lib/read-json-response";
+import { readAiReviewDetail, refreshAiReviews, submitAiJob } from "@/components/ai/ai-task-watcher";
+import { useAiTaskStore, type AiReviewSummary } from "@/stores/ai-task-store";
 import type { ResumeContent } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -53,43 +54,75 @@ export function ResumeDiagnosisDialog({
     ) ?? [],
   );
   const [additionalDirection, setAdditionalDirection] = useState(initialSelection?.additionalDirection ?? "");
-  const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [isOptimizing, setIsOptimizing] = useState(false);
   const [status, setStatus] = useState("");
+  const [reviews, setReviews] = useState<AiReviewSummary[]>([]);
+  const [showHistory, setShowHistory] = useState(false);
+
+  const task = useAiTaskStore((state) => state.task);
+  const isAnalyzing = task?.kind === "resume-analyze" && task.status !== "FAILED" && task.status !== "SUCCEEDED";
+  const unreadReviewId = useAiTaskStore((state) => state.unreadReviewId);
+
+  // The watcher owns polling, so the dialog only reacts to a finished task.
+  useEffect(() => {
+    if (task?.kind !== "resume-analyze" || task.status !== "SUCCEEDED" || !unreadReviewId) return;
+    let cancelled = false;
+    void readAiReviewDetail(unreadReviewId)
+      .then((detail) => {
+        if (cancelled) return;
+        applyDiagnosis(detail as ResumeDiagnosis);
+        setStatus(t("analysisDone"));
+        useAiTaskStore.getState().setUnreadReviewId(null);
+        useAiTaskStore.getState().setTask(null);
+      })
+      .catch((error) => {
+        if (!cancelled) setStatus(error instanceof Error ? error.message : t("analysisFailed"));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [task?.id, task?.kind, task?.status, unreadReviewId, t]);
+
+  useEffect(() => {
+    if (task?.kind === "resume-analyze" && task.status === "FAILED" && task.error) {
+      setStatus(task.error);
+    }
+  }, [task?.kind, task?.status, task?.error]);
+
+  useEffect(() => {
+    if (!showHistory) return;
+    void refreshAiReviews().then(setReviews);
+  }, [showHistory]);
+
+  function applyDiagnosis(next: ResumeDiagnosis) {
+    setDiagnosis(next);
+    setSelectedIssueIds(
+      next.issues
+        .filter((issue) => issue.severity !== "low" && isAiEditableResumeIssue(issue))
+        .map((issue) => issue.id),
+    );
+  }
 
   async function analyze() {
     if (isAnalyzing) return;
-    setIsAnalyzing(true);
     setDiagnosis(null);
     setStatus(t("analyzing"));
     try {
-      const response = await fetch("/api/ai/resume-analyze", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ resume, locale }),
-        signal: AbortSignal.timeout(180_000),
-      });
-      const payload = await readJsonResponse<{
-        diagnosis?: ResumeDiagnosis;
-        message?: string;
-        error?: string;
-      }>(response, {
-        fallback: t("analysisFailed"),
-        timeout: t("analysisTimeout"),
-      });
-      if (!payload.diagnosis) {
-        throw new Error(payload.message || payload.error || t("analysisFailed"));
-      }
-      const recommendedIds = payload.diagnosis.issues
-        .filter((issue) => issue.severity !== "low" && isAiEditableResumeIssue(issue))
-        .map((issue) => issue.id);
-      setDiagnosis(payload.diagnosis);
-      setSelectedIssueIds(recommendedIds);
-      setStatus(payload.message ?? t("analysisDone"));
+      await submitAiJob({ kind: "resume-analyze", resume, locale });
+      setStatus(t("submitted"));
     } catch (error) {
-      setStatus(isRequestTimeoutError(error) ? t("analysisTimeout") : error instanceof Error ? error.message : t("analysisFailed"));
-    } finally {
-      setIsAnalyzing(false);
+      setStatus(error instanceof Error ? error.message : t("analysisFailed"));
+    }
+  }
+
+  async function openReview(id: string) {
+    try {
+      const detail = await readAiReviewDetail(id);
+      applyDiagnosis(detail as ResumeDiagnosis);
+      setStatus(t("historyLoaded"));
+      setShowHistory(false);
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : t("analysisFailed"));
     }
   }
 
@@ -111,7 +144,7 @@ export function ResumeDiagnosisDialog({
       });
       onOpenChange(false);
     } catch (error) {
-      setStatus(isRequestTimeoutError(error) ? t("optimizationTimeout") : error instanceof Error ? error.message : t("optimizationFailed"));
+      setStatus(error instanceof Error ? error.message : t("optimizationFailed"));
       setIsOptimizing(false);
     }
   }
@@ -135,8 +168,33 @@ export function ResumeDiagnosisDialog({
               <Sparkles className="mx-auto size-7 animate-pulse text-primary" />
               <p className="mt-3 font-medium">{t("analyzing")}</p>
               <p className="mt-1 text-xs text-muted-foreground">{t("analyzingHint")}</p>
+              <Button variant="outline" className="mt-4" onClick={() => onOpenChange(false)}>
+                {t("closeAndWait")}
+              </Button>
             </div>
           </div>
+        ) : showHistory ? (
+          <section className="space-y-2">
+            <h3 className="text-sm font-semibold">{t("historyTitle")}</h3>
+            {reviews.length ? (
+              reviews.map((review) => (
+                <button
+                  key={review.id}
+                  type="button"
+                  onClick={() => void openReview(review.id)}
+                  className="w-full rounded-lg border border-line bg-surface-low p-3 text-left transition hover:bg-primary-soft/40"
+                >
+                  <span className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
+                    <span>{new Date(review.createdAt).toLocaleString(locale)}</span>
+                    <span>{t("historyIssueCount", { count: review.issueCount })}</span>
+                  </span>
+                  <span className="mt-1 block line-clamp-2 text-sm">{review.summary || t("historyNoSummary")}</span>
+                </button>
+              ))
+            ) : (
+              <p className="rounded-lg bg-surface-low p-3 text-sm text-muted-foreground">{t("historyEmpty")}</p>
+            )}
+          </section>
         ) : diagnosis ? (
           <fieldset disabled={isOptimizing} className="min-w-0 space-y-5 border-0 p-0">
             <section className="rounded-lg border border-line bg-surface-low p-4">
@@ -240,6 +298,14 @@ export function ResumeDiagnosisDialog({
 
         <DialogFooter>
           <DialogClose render={<Button variant="outline" disabled={isOptimizing} />}>{t("close")}</DialogClose>
+          <Button
+            variant="outline"
+            disabled={isOptimizing || isAnalyzing}
+            onClick={() => setShowHistory((current) => !current)}
+          >
+            <History data-icon="inline-start" />
+            {showHistory ? t("historyBack") : t("historyOpen")}
+          </Button>
           {!isAnalyzing ? (
             <Button variant="outline" disabled={isOptimizing} onClick={() => void analyze()}>
               <RefreshCw data-icon="inline-start" />

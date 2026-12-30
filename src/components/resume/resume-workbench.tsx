@@ -28,6 +28,7 @@ import { ResumeThemePanel } from "@/components/resume/resume-theme-panel";
 import { AiSetupRequiredDialog, RESUME_IMPORT_AI_SETUP_MESSAGE } from "@/components/resume/resume-jd-preparation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useAiTaskStore } from "@/stores/ai-task-store";
 import { Separator } from "@/components/ui/separator";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { TEMPLATES } from "@/lib/constants";
@@ -497,6 +498,15 @@ export function ResumeWorkbench({
     setDiagnosisResume(withResumeDisplayName(content, resolvedTitle));
     setDiagnosisDialogOpen(true);
   }
+
+  // The topbar can ask to reopen a finished review after the user navigated away.
+  const openReviewRequest = useAiTaskStore((state) => state.openReviewRequest);
+  const openDiagnosisRef = useRef(openResumeDiagnosisDialog);
+  openDiagnosisRef.current = openResumeDiagnosisDialog;
+  useEffect(() => {
+    if (openReviewRequest === 0) return;
+    openDiagnosisRef.current();
+  }, [openReviewRequest]);
 
   async function handleDiagnosisOptimization(input: {
     diagnosis: ResumeDiagnosis;
